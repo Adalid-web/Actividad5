@@ -1,0 +1,17 @@
+// Local-only coordinates; authorization is rechecked by the repository for every edit.
+const plotMapPage =
+    '''SELECT r.id,r.label,c.latitude,c.longitude,c.revision FROM resource_catalog_v4 r LEFT JOIN private_plot_coordinates c ON c.organization_id=r.organization_id AND c.plot_id=r.id WHERE r.organization_id=?1 AND r.kind='plot' AND r.id>?3 AND EXISTS(SELECT 1 FROM organization_members m JOIN users u ON u.id=m.user_id JOIN organizations o ON o.id=m.organization_id JOIN member_roles mr ON mr.organization_id=m.organization_id AND mr.member_id=m.id JOIN role_permissions rp ON rp.role_code=mr.role_code AND rp.permission_code=r.permission_code WHERE m.organization_id=r.organization_id AND u.id=?2 AND u.disabled=0 AND u.identity_kind='local' AND o.kind='local' AND m.status='active' AND (mr.role_code IN ('Owner','Administrator') OR (mr.role_code IN ('AgriculturalTechnician','Worker','Viewer') AND EXISTS(SELECT 1 FROM role_permissions base WHERE base.role_code=mr.role_code AND base.permission_code=CASE r.scope_kind WHEN 'producer' THEN 'producer.read' WHEN 'plot' THEN 'plot.read' ELSE '' END) AND EXISTS(SELECT 1 FROM resource_assignments s WHERE s.organization_id=m.organization_id AND s.member_id=m.id AND s.role_code=mr.role_code AND s.scope_kind=r.scope_kind AND s.resource_id=r.scope_id)))) ORDER BY r.id LIMIT 50''';
+const plotMapInsert =
+    '''INSERT INTO private_plot_coordinates(organization_id,plot_id,latitude,longitude,updated_at,revision) VALUES(?,?,?,?,?,1)''';
+const plotMapUpdate =
+    '''UPDATE private_plot_coordinates SET latitude=?,longitude=?,updated_at=?,revision=revision+1 WHERE organization_id=? AND plot_id=? AND revision=?''';
+const plotMapDelete =
+    '''DELETE FROM private_plot_coordinates WHERE organization_id=? AND plot_id=? AND revision=?''';
+const plotBoundaryRead =
+    '''SELECT b.vertices,b.revision FROM private_plot_boundaries b JOIN resource_catalog_v4 r ON r.organization_id=b.organization_id AND r.kind='plot' AND r.id=b.plot_id WHERE r.organization_id=?1 AND r.id=?3 AND EXISTS(SELECT 1 FROM organization_members m JOIN users u ON u.id=m.user_id JOIN organizations o ON o.id=m.organization_id JOIN member_roles mr ON mr.organization_id=m.organization_id AND mr.member_id=m.id JOIN role_permissions rp ON rp.role_code=mr.role_code AND rp.permission_code=r.permission_code WHERE m.organization_id=r.organization_id AND u.id=?2 AND u.disabled=0 AND u.identity_kind='local' AND o.kind='local' AND m.status='active' AND (mr.role_code IN ('Owner','Administrator') OR (mr.role_code IN ('AgriculturalTechnician','Worker','Viewer') AND EXISTS(SELECT 1 FROM role_permissions base WHERE base.role_code=mr.role_code AND base.permission_code=CASE r.scope_kind WHEN 'producer' THEN 'producer.read' WHEN 'plot' THEN 'plot.read' ELSE '' END) AND EXISTS(SELECT 1 FROM resource_assignments s WHERE s.organization_id=m.organization_id AND s.member_id=m.id AND s.role_code=mr.role_code AND s.scope_kind=r.scope_kind AND s.resource_id=r.scope_id))))''';
+const plotBoundaryInsert =
+    '''INSERT INTO private_plot_boundaries(organization_id,plot_id,vertices,updated_at,revision) VALUES(?,?,?,?,1)''';
+const plotBoundaryUpdate =
+    '''UPDATE private_plot_boundaries SET vertices=?,updated_at=?,revision=revision+1 WHERE organization_id=? AND plot_id=? AND revision=?''';
+const plotBoundaryDelete =
+    '''DELETE FROM private_plot_boundaries WHERE organization_id=? AND plot_id=? AND revision=?''';

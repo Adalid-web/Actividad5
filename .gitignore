@@ -1,0 +1,37 @@
+# Flutter and Dart generated files
+**/.dart_tool/
+**/build/
+**/.flutter-plugins-dependencies
+**/coverage/
+**/.pub-cache/
+**/.pub/
+
+# Machine-specific IDE and SDK settings
+**/local.properties
+**/*.iml
+**/.idea/
+**/.vscode/
+
+# Credentials, private data, and generated artifacts
+.env
+.env.*
+**/*.jks
+**/*.keystore
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+**/*.log
+**/*.bak
+**/*.apk
+**/*.aab
+**/*.zip
+
+# Native build caches
+**/.gradle/
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
