@@ -7,6 +7,7 @@ using AgroSmart.Api.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -34,6 +35,7 @@ servicios.AddSingleton<ServicioOrganizacion>();
 servicios.AddSingleton<ServicioSincronizacion>();
 servicios.AddSingleton<CargaInicial>();
 servicios.AddSingleton<Inventario>();
+servicios.AddSingleton<RepositorioFichas>();
 servicios.AddHttpClient<AsistenteIa>(http => http.Timeout = TimeSpan.FromSeconds(60))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 servicios.AddHttpContextAccessor();
@@ -66,7 +68,26 @@ servicios.AddRateLimiter(o =>
         ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
 });
-servicios.AddOpenApi();
+servicios.AddOpenApi(opciones =>
+{
+    opciones.AddDocumentTransformer((documento, _, _) =>
+    {
+        documento.Components ??= new OpenApiComponents();
+        documento.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        documento.Components.SecuritySchemes["Bearer"] =
+            new OpenApiSecurityScheme { Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT" };
+        return Task.CompletedTask;
+    });
+    opciones.AddOperationTransformer((operacion, contexto, _) =>
+    {
+        if (contexto.Description.ActionDescriptor.EndpointMetadata.OfType<IAuthorizeData>().Any())
+            operacion.Security = [new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference("Bearer", contexto.Document)] = []
+            }];
+        return Task.CompletedTask;
+    });
+});
 var app = builder.Build();
 app.Use(async (ctx, siguiente) =>
 {
@@ -93,8 +114,28 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.MapOpenApi();
+if (app.Configuration.GetValue<bool>("Laboratorio:Swagger"))
+    app.UseSwaggerUI(opciones => opciones.SwaggerEndpoint("/openapi/v1.json", "AgroSmart API"));
 app.MapPost("/api/acceso", Acceso.IniciarAsync).RequireRateLimiting("acceso");
 var api = app.MapGroup("/api/organizaciones/{organizacionId:guid}").RequireAuthorization();
+var fichas = api.MapGroup("/fichas-productor")
+    .RequireAuthorization("sincronizacion.usar", "productores.leer");
+fichas.MapGet("/pull", async Task<IResult> (Guid organizacionId, long? cursor,
+    RepositorioFichas repositorio, CancellationToken ct) =>
+    cursor is < 0 ? Results.BadRequest() :
+        Results.Ok(await repositorio.DescargarAsync(organizacionId, cursor ?? 0, ct)));
+fichas.MapPost("/push", async Task<IResult> (Guid organizacionId, FichasEmpujeDto dto,
+    RepositorioFichas repositorio, CancellationToken ct) =>
+{
+    var maximoMs = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeMilliseconds();
+    if (dto.Fichas is not { Count: > 0 and <= 100 } ||
+        dto.Fichas.Any(f => f is null || f.Id == Guid.Empty || f.ActualizadoMs <= 0 ||
+          f.ActualizadoMs > maximoMs || f.Nombre?.Trim().Length is not (>= 1 and <= 120) ||
+          f.Comunidad?.Trim().Length is not (>= 1 and <= 120)) ||
+        dto.Fichas.Select(f => f.Id).Distinct().Count() != dto.Fichas.Count)
+        return Results.BadRequest(new { mensaje = "Lote de fichas inválido." });
+    return Results.Ok(await repositorio.AplicarAsync(organizacionId, dto.Fichas, ct));
+}).RequireAuthorization("productores.crear", "productores.editar", "productores.eliminar");
 static Guid Usuario(ClaimsPrincipal u) => Guid.Parse(u.FindFirstValue("sub")!);
 foreach (var entidad in CatalogoRecursos.Entidades)
 {

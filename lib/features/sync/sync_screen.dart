@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/section_heading.dart';
 
 import 'prueba_lotes_screen.dart';
+import 'fichas_productor_screen.dart';
 
 class SyncScreen extends StatefulWidget {
   const SyncScreen(
@@ -106,6 +107,13 @@ class _SyncScreenState extends State<SyncScreen> {
                           builder: (_) => const PruebaLotesScreen())),
                   icon: const Icon(Icons.science_outlined),
                   label: const Text('Actividad 6 · Prueba de lotes')),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                        builder: (_) => const FichasProductorScreen())),
+                icon: const Icon(Icons.cloud_sync_outlined),
+                label: const Text('Actividad 7 · Fichas de productores'),
+              ),
               const SizedBox(height: 21),
               Container(
                 padding: const EdgeInsets.all(23),

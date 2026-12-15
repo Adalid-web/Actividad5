@@ -2,8 +2,12 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class ApiAgroSmart {
-  ApiAgroSmart(String url) : base = Uri.parse(url) {
-    if (base.scheme != 'https' ||
+  ApiAgroSmart(String url, {bool permitirLaboratorioLocal = false})
+      : base = Uri.parse(url) {
+    final local = permitirLaboratorioLocal &&
+        base.scheme == 'http' &&
+        base.host == '127.0.0.1';
+    if ((!local && base.scheme != 'https') ||
         base.host.isEmpty ||
         base.userInfo.isNotEmpty ||
         base.hasQuery ||
