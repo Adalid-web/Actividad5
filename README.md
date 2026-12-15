@@ -1,28 +1,124 @@
-# Actividad 5 — AgroSmart QA
+# AgroSmart AI · Flutter y API REST
 
-Entrega de demostración preparada desde una copia aislada de QA. No es una versión de producción.
+Maqueta funcional de una aplicación móvil **offline-first** para gestión agrícola en Tarija, Bolivia. Incluye interfaz adaptable, datos ficticios, navegación y estados visuales de conexión/sincronización.
 
-## Alcance
+La app usa SQLite con Drift y admite una sesión conectada a la API ASP.NET Core 10 con JWT y PostgreSQL. El botón **Explorar demostración** abre los datos sintéticos en una base separada.
 
-- CRUD local de productores con datos sintéticos. El borrado se implementa como archivo lógico para conservar el historial.
-- Active Recall con tres tarjetas. La respuesta se oculta hasta que se intenta recordar; las respuestas y autoevaluaciones no se guardan ni sincronizan.
-- La aplicación se identifica como `com.agrosmart.activity5qa` y se ejecuta en modo debug.
-- No se conectan cuentas reales, servicios remotos ni datos agrícolas reales.
+Para conectar Flutter, compile con `flutter run --dart-define=AGRO_API_URL=https://agro.example.com` y use las credenciales del servidor. La URL debe apuntar al origen HTTPS de la API. Flutter solicita la organización si la cuenta pertenece a varias. La primera sesión descarga un catálogo inicial. Mientras la sesión esté abierta se puede registrar trabajo sin conexión y enviar la cola después desde **Sincronización**. Reiniciar la app o cerrar sesión requiere autenticarse otra vez. La sesión remota conserva el token solo en memoria. El perfil muestra los roles del servidor y los conflictos se registran localmente para su revisión. Consulte los requisitos de permisos y configuración en la [guía del backend](backend/README.md).
 
-## Capturas
+## Requisitos
 
-Las imágenes de `evidence/` se tomaron del emulador Android QA con información sintética.
+- Flutter 3.47.0 o posterior con Dart 3.13.0 o posterior, según los requisitos de `material_ui` 1.14.0.
+- Android Studio o VS Code con la extensión Flutter para ejecutar en emulador/dispositivo.
 
-## Requisitos y comprobaciones
+## Preparar y ejecutar
 
-Probado con Flutter 3.50.2 y Dart 3.14.2:
+Desde la carpeta raíz del proyecto:
 
-```powershell
-cd apps/agrosmart_preview
+```bash
 flutter pub get
-flutter test --no-pub test/active_recall_test.dart
-flutter analyze --no-pub lib/active_recall_page.dart lib/agriculture_panel.dart
-flutter build apk --debug
+flutter run
 ```
 
-La compilación debug y las pruebas focalizadas no constituyen una certificación de producción ni de otros dispositivos.
+En VS Code, abre como carpeta la que contiene `pubspec.yaml` (no la carpeta contenedora del paquete).
+
+Este paquete contiene el código Flutter (`lib/`), pruebas y configuración Dart. Si necesitas generar o regenerar los proyectos nativos para Android/iOS/Web/Windows en tu máquina, ejecuta:
+
+```bash
+flutter create --platforms=android,ios,web,windows .
+flutter pub get
+```
+
+Luego elige el dispositivo desde VS Code o usa `flutter devices` y `flutter run -d <device-id>`.
+
+## Acceso de demostración
+
+El botón **Explorar demostración** entra con una cuenta ficticia. Si se configura `AGRO_API_URL`, **Ingresar al sistema** usa las credenciales reales del servidor.
+
+## Módulos incluidos
+
+| Módulo | Interfaz y comportamiento de demostración |
+|---|---|
+| Login | Formulario, validación básica y acceso de demostración |
+| Inicio | Indicadores, actividad semanal, actividad reciente y accesos rápidos |
+| Productores | Búsqueda, filtros, tarjetas y alta persistente |
+| Parcelas | Superficie, productor, ubicación y estado |
+| Lotes | Cultivo, ciclo, superficie y etapa |
+| Insumos | Catálogo, categoría y stock referencial |
+| Actividades | Labores, fecha, responsable y estado |
+| Inventario | Existencias, unidades, mínimos y alerta visual |
+| Usuarios y roles | Perfiles y permisos descriptivos de ejemplo |
+| Perfil | Usuario, organización, roles, pendientes y cierre de sesión |
+| AgroSmart IA | Consultas de texto e imagen con proveedor remoto, alertas locales y modo demostración |
+| Sincronización | Contadores, cola persistente y sincronización HTTP en el modo conectado |
+
+## Estados visuales
+
+- **Offline:** pausa manual de la sincronización. La demostración inicia en este modo.
+- **Pendiente:** dato local que visualmente espera sincronizarse.
+- **Sincronizado:** dato marcado como actualizado.
+- **Solo en dispositivo:** elemento local de ejemplo.
+- En la barra superior puedes alternar entre Offline y Online. En el módulo Sincronización, activa Online y pulsa **Simular sincronización** para marcar la cola de ejemplo como completada.
+
+En demostración, el botón actualiza la cola de ejemplo. En una sesión conectada, el botón intercambia cambios con la API.
+
+## Persistencia local
+
+`lib/core/database/agro_persistence.dart` expone `openLocalDatabaseWithSeed()` para
+abrir la base local e insertar datos sintéticos idempotentes. La capa contiene
+tablas SQLite con nombres españoles, repositorios/DAOs para cambios agrícolas,
+movimientos de inventario y outbox, puntos de control, conflictos y DTOs
+explícitos. La aplicación abre la base antes de mostrar el inicio de sesión. `credenciales_locales` no se rellena en el seed y los
+DTO no exportan credenciales, auditoría sensible ni tokens.
+
+Para pruebas aisladas se usa `createInMemoryTestDatabase()`; crea una base
+SQLite en memoria y no invoca path_provider ni accede al archivo de la app. La versión local es v2. La migración agrega bajas lógicas a los catálogos. Cada cuenta y organización usa un archivo SQLite separado del modo demostración.
+
+## Estructura
+
+```text
+lib/
+├── app.dart
+├── main.dart
+├── core/
+│   ├── data/mock_data.dart
+│   ├── models/agro_models.dart
+│   ├── theme/app_theme.dart
+│   └── widgets/
+│       ├── app_status_chip.dart
+│       ├── empty_state.dart
+│       ├── metric_card.dart
+│       └── section_heading.dart
+└── features/
+    ├── auth/login_screen.dart
+    ├── catalog/catalog_screen.dart
+    ├── dashboard/dashboard_screen.dart
+    ├── shell/app_shell.dart
+    └── sync/sync_screen.dart
+
+test/widget_test.dart
+```
+
+## Actividad 6
+
+La prueba de lotes se abre desde **Sincronización → Actividad 6 · Prueba de lotes**. La [guía de entrega](ACTIVIDAD_06.md) incluye el diagnóstico, el análisis y la ruta para tomar las capturas.
+
+## Pruebas
+
+```bash
+flutter analyze
+flutter test
+```
+
+Las pruebas widget cubren el acceso de demostración y la navegación al inventario. Las pruebas nuevas de persistencia usan SQLite en memoria; ninguna necesita abrir la base local de la aplicación. Antes de ejecutar las comprobaciones por primera vez, resuelve dependencias con `flutter pub get` desde la carpeta que contiene `pubspec.yaml`.
+
+## Personalización
+
+- Colores y tema: `lib/core/theme/app_theme.dart`.
+- Registros de ejemplo: `lib/core/data/mock_data.dart`.
+- Pantallas y navegación: `lib/features/`.
+- Componentes reutilizables: `lib/core/widgets/`.
+
+## Advertencia de seguridad
+
+El archivo SQLite local no está cifrado. El modo demostración usa datos ficticios. Los nombres, correos, volúmenes, ubicaciones y movimientos incluidos son ficticios.
