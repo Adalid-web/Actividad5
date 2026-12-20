@@ -134,3 +134,14 @@ Las pruebas widget cubren el acceso de demostración y la navegación al inventa
 ## Advertencia de seguridad
 
 El archivo SQLite local no está cifrado. El modo demostración usa datos ficticios. Los nombres, correos, volúmenes, ubicaciones y movimientos incluidos son ficticios.
+
+### Distribución académica — Actividad 09
+
+La aplicación independiente utiliza `bo.edu.upds.agrosmartia` y la firma de producción local. Coloca `android/key.properties` y el keystore en `android/app/`; estos archivos están excluidos de Git. En PowerShell:
+
+```powershell
+$env:AGRO_DISTRIBUCION_ACADEMICA='true'
+flutter build apk --release --dart-define-from-file=env/prod.json --dart-define=AGRO_ACADEMIC=true --dart-define=AGRO_APP_VERSION=1.0.0 --build-name=1.0.0 --build-number=1
+```
+
+La distribución académica tiene un identificador y firma propios. Su actualizador queda deshabilitado porque el canal público sigue destinado al paquete anteriormente distribuido.

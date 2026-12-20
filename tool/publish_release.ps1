@@ -14,7 +14,8 @@ Push-Location $project
 try {
     if ($MinSupportedCode -gt $VersionCode) { throw 'Código mínimo inválido.' }
     $gradle = Get-Content 'android/app/build.gradle.kts' -Raw
-    if ($gradle -match 'signingConfig\s*=\s*signingConfigs.getByName\("debug"\)') {
+    if ($env:AGRO_DISTRIBUCION_ACADEMICA -eq 'true') { throw 'La distribución académica tiene otra identidad y no se publica como actualización remota.' }
+    if ($gradle -match 'signingConfig\s*=\s*signingConfigs.getByName\("debug"\)' -or $gradle -match 'else\s+"debug"') {
         throw 'Configura y verifica la firma de release antes de publicar.'
     }
     if (-not (Test-Path 'env/prod.json')) { throw 'Falta configuración local de producción.' }

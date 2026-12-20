@@ -57,6 +57,7 @@ class UpdateService {
       String.fromEnvironment('UPDATE_CHANNEL', defaultValue: 'stable');
 
   static bool get habilitado =>
+      !const bool.fromEnvironment('AGRO_ACADEMIC') &&
       Platform.isAndroid && _origen.isNotEmpty && _clave.isNotEmpty;
 
   Future<int> versionInstalada() async =>

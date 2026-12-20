@@ -378,7 +378,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           const SizedBox(height: 28),
           Center(
-            child: Text('AgroSmart AI · Tarija, Bolivia · v0.1.0',
+            child: Text('AgroSmart AI · Tarija, Bolivia · v${const String.fromEnvironment('AGRO_APP_VERSION', defaultValue: '0.1.1')}',
                 style: Theme.of(context).textTheme.bodySmall),
           ),
         ],
