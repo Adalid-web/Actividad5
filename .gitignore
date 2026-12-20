@@ -204,3 +204,6 @@ env/prod.json
 android/key.properties
 *.jks
 *.keystore
+
+.kotlin/
+/update/
