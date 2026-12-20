@@ -10,6 +10,12 @@ public static class AplicadorMigraciones
     {
         await using var fuente = NpgsqlDataSource.Create(cadenaConexion);
         await using var conexion = await fuente.OpenConnectionAsync(ct);
+        // Serializa también la creación inicial de la tabla de control.
+        await using var transaccion = await conexion.BeginTransactionAsync(ct);
+        await using (var bloqueo = new NpgsqlCommand(
+            "SELECT pg_advisory_xact_lock(833315, 1)", conexion, transaccion))
+            await bloqueo.ExecuteNonQueryAsync(ct);
+
         await using (var crear = new NpgsqlCommand("""
             CREATE TABLE IF NOT EXISTS migraciones_aplicadas (
                 version text PRIMARY KEY,
@@ -37,7 +43,6 @@ public static class AplicadorMigraciones
                 continue;
             }
 
-            await using var transaccion = await conexion.BeginTransactionAsync(ct);
             await using (var ejecutar = new NpgsqlCommand(sql, conexion, transaccion))
                 await ejecutar.ExecuteNonQueryAsync(ct);
             await using (var registrar = new NpgsqlCommand(
@@ -47,7 +52,7 @@ public static class AplicadorMigraciones
                 registrar.Parameters.AddWithValue(hash);
                 await registrar.ExecuteNonQueryAsync(ct);
             }
-            await transaccion.CommitAsync(ct);
         }
+        await transaccion.CommitAsync(ct);
     }
 }

@@ -199,3 +199,8 @@ Thumbs.db
 .DS_Store
 
 /test_out.txt
+
+env/prod.json
+android/key.properties
+*.jks
+*.keystore

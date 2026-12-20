@@ -16,7 +16,14 @@ dependencies:
   sqlite3_flutter_libs: 0.5.41
   http: ^1.5.0
   image_picker: ^1.2.0
-  path_provider: ^2.1.5
+  path_provider: ^2.1.6
+  permission_handler: ^13.1.1
+  record: ^7.2.0
+  just_audio: ^0.10.6
+  supabase_flutter: ^2.18.5
+  flutter_secure_storage: ^11.2.0
+  cryptography: ^2.9.0
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:

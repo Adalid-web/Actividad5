@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/section_heading.dart';
+import '../update/update_gate.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -12,6 +13,7 @@ class ProfileScreen extends StatelessWidget {
     this.conectado = false,
     required this.pendingCount,
     required this.onSignOut,
+    this.onSeguridad,
     super.key,
   });
 
@@ -22,6 +24,7 @@ class ProfileScreen extends StatelessWidget {
   final bool conectado;
   final int pendingCount;
   final VoidCallback onSignOut;
+  final VoidCallback? onSeguridad;
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +32,7 @@ class ProfileScreen extends StatelessWidget {
         ? '1 cambio pendiente'
         : '$pendingCount cambios pendientes';
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(26, 18, 26, 30),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 920),
@@ -64,29 +67,37 @@ class ProfileScreen extends StatelessWidget {
                 title: 'Sincronización',
                 value: isOffline
                     ? '$pendientes · modo sin conexión'
-                    : '$pendientes · ${conectado ? 'modo conectado' : 'conexión simulada'}',
-                valueColor: pendingCount > 0 ? AppColors.amber : AppColors.leaf,
+                    : '$pendientes · ${conectado ? 'modo conectado' : 'pendiente de conexión'}',
+                valueColor:
+                    pendingCount > 0 ? context.agro.amber : context.agro.leaf,
               ),
               const SizedBox(height: 20),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF8E9),
+                  color: context.agro.warm,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFF0E1BF)),
+                  border: Border.all(color: context.agro.warm),
                 ),
-                child: const Text(
-                  'Cuenta de demostración local. No hay autenticación real ni '
-                  'conexión con un servicio remoto.',
+                child: Text(
+                  conectado
+                      ? 'Cuenta de la organización. Los cambios se guardan localmente y se sincronizan al conectar.'
+                      : 'Cuenta local. Los cambios permanecen en el dispositivo.',
                   style: TextStyle(
-                    color: AppColors.ink,
+                    color: context.agro.ink,
                     fontSize: 13,
                     height: 1.45,
                   ),
                 ),
               ),
               const SizedBox(height: 18),
+              if (onSeguridad != null)
+                OutlinedButton.icon(
+                    onPressed: onSeguridad,
+                    icon: const Icon(Icons.security),
+                    label: const Text("Seguridad de la cuenta")),
+              const BuscarActualizaciones(),
               OutlinedButton.icon(
                 onPressed: onSignOut,
                 icon: const Icon(Icons.logout_rounded),
@@ -105,13 +116,13 @@ class _ProfileCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.value,
-    this.valueColor = AppColors.ink,
+    this.valueColor,
   });
 
   final IconData icon;
   final String title;
   final String value;
-  final Color valueColor;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
@@ -119,13 +130,13 @@ class _ProfileCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.agro.paper,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.agro.line),
       ),
       child: Row(
         children: [
-          Icon(icon, color: AppColors.forest, size: 21),
+          Icon(icon, color: context.agro.forest, size: 21),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -133,8 +144,8 @@ class _ProfileCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: AppColors.muted,
+                  style: TextStyle(
+                    color: context.agro.muted,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
@@ -143,7 +154,7 @@ class _ProfileCard extends StatelessWidget {
                 Text(
                   value,
                   style: TextStyle(
-                    color: valueColor,
+                    color: valueColor ?? context.agro.ink,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),

@@ -6,6 +6,18 @@ La app usa SQLite con Drift y admite una sesión conectada a la API ASP.NET Core
 
 Para conectar Flutter, compile con `flutter run --dart-define=AGRO_API_URL=https://agro.example.com` y use las credenciales del servidor. La URL debe apuntar al origen HTTPS de la API. Flutter solicita la organización si la cuenta pertenece a varias. La primera sesión descarga un catálogo inicial. Mientras la sesión esté abierta se puede registrar trabajo sin conexión y enviar la cola después desde **Sincronización**. Reiniciar la app o cerrar sesión requiere autenticarse otra vez. La sesión remota conserva el token solo en memoria. El perfil muestra los roles del servidor y los conflictos se registran localmente para su revisión. Consulte los requisitos de permisos y configuración en la [guía del backend](backend/README.md).
 
+## Qué descargar
+
+Para reproducir el entorno de Windows usa [Flutter](https://docs.flutter.dev/install) 3.50.2 con Dart incluido, [Android Studio](https://developer.android.com/studio/install) con SDK 37 y JDK 17. Reserva 16 GB de RAM para el IDE con emulador. Para el servidor local usa [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0), [PostgreSQL 16](https://www.postgresql.org/download/) y [Python 3](https://www.python.org/downloads/) para las pruebas.
+
+## Probar el inspector en Android
+
+Pulsa **Explorar demostración**, abre el menú lateral y elige **Sincronización → Actividad 8 · Inspector de campo**. Solicita permisos, selecciona el hallazgo y escribe una observación. Toma una foto y confirma la vista previa. Pulsa **Grabar Nota de Voz**, detén la grabación y pulsa **Reproducir Nota**. El formulario pertenece a la sesión de la pantalla. Sus archivos multimedia son locales y quedan fuera de la cola remota. Consulta la [guía del inspector](ACTIVIDAD_08.md).
+
+## Prueba integral aislada
+
+Con Flutter, Python y dotnet en PATH, configura `PG_BIN` con el directorio de binarios PostgreSQL y `AGRO_PROBAR_FLUTTER=1`. Ejecuta `python backend/prueba_api.py` desde la raíz. El script crea una base temporal, ejecuta migraciones, levanta la API, usa credenciales efímeras y prueba el adaptador de IA con un servidor local. La configuración para una sesión real se detalla en [backend/README.md](backend/README.md).
+
 ## Requisitos
 
 - Flutter 3.47.0 o posterior con Dart 3.13.0 o posterior, según los requisitos de `material_ui` 1.14.0.

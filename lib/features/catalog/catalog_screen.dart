@@ -5,7 +5,10 @@ import '../../core/models/agro_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_status_chip.dart';
 import '../../core/widgets/empty_state.dart';
+import '../../core/widgets/dialogo.dart';
 import '../../core/widgets/section_heading.dart';
+import '../inspector/ui/inspector_screen.dart';
+import '../sync/fichas_productor_screen.dart';
 
 class CatalogScreen extends StatefulWidget {
   const CatalogScreen(
@@ -14,6 +17,7 @@ class CatalogScreen extends StatefulWidget {
       required this.module,
       required this.onItemAdded,
       required this.syncRevision,
+      this.onVolverInicio,
       super.key});
 
   final DatosLocales? datos;
@@ -21,16 +25,24 @@ class CatalogScreen extends StatefulWidget {
   final CatalogModule module;
   final VoidCallback onItemAdded;
   final int syncRevision;
+  final VoidCallback? onVolverInicio;
 
   @override
-  State<CatalogScreen> createState() => _CatalogScreenState();
+  CatalogScreenState createState() => CatalogScreenState();
 }
 
-class _CatalogScreenState extends State<CatalogScreen> {
+class CatalogScreenState extends State<CatalogScreen> {
   late final TextEditingController _searchController;
   late List<CatalogItem> _items;
   String _filter = 'Todos';
   late int _lastSyncRevision;
+
+  bool cerrarBusqueda() {
+    if (_searchController.text.isEmpty) return false;
+    _searchController.clear();
+    FocusManager.instance.primaryFocus?.unfocus();
+    return true;
+  }
 
   @override
   void initState() {
@@ -119,15 +131,72 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
   }
 
-  Future<void> _addItem() async {
-    final titleController = TextEditingController();
-    final subtitleController = TextEditingController();
-    final detailController = TextEditingController();
+  Future<void> _eliminarRegistro(CatalogItem item) async {
+    final aceptar = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('¿Dar de baja este registro?'),
+        content: Text(item.title),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Dar de baja')),
+        ],
+      ),
+    );
+    if (aceptar != true || !mounted) return;
+    try {
+      await widget.datos!.eliminarRegistro(widget.indice, item);
+      if (mounted) widget.onItemAdded();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'No se pudo dar de baja. Revisa las dependencias activas y la versión del registro.'),
+        ));
+      }
+    }
+  }
+
+  Future<void> _abrirInspector() async {
+    final guardado = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => InspectorScreen(
+          datos: widget.datos, onVolverInicio: widget.onVolverInicio),
+    ));
+    if (guardado == true && mounted) widget.onItemAdded();
+  }
+
+  Future<void> _addItem([CatalogItem? anterior]) async {
     final datos = widget.datos;
     final i = widget.indice;
     final tabla = {2: 1, 3: 2, 4: 0, 5: 2, 6: 4}[i];
     final opciones = datos?.opciones[tabla];
-    String? referencia = opciones?.keys.firstOrNull;
+    final campoReferencia = {
+      2: 'productor_id',
+      3: 'parcela_id',
+      4: 'unidad_medida_id',
+      5: 'parcela_id'
+    }[i];
+    final anteriorReferencia = anterior?.campos[campoReferencia] as String?;
+    String? referencia = opciones?.containsKey(anteriorReferencia) == true
+        ? anteriorReferencia
+        : opciones?.keys.firstOrNull;
+    final atributos = switch (i) {
+      1 => ['nombre_completo', 'comunidad', 'telefono'],
+      2 => ['nombre', 'ubicacion', 'superficie_ha'],
+      3 => ['cultivo', 'variedad', 'fecha_siembra'],
+      4 => ['nombre', 'categoria', 'stock_minimo'],
+      5 => ['titulo', 'descripcion', 'fecha_programada'],
+      _ => ['', '', ''],
+    };
+    String? editar(int posicion) =>
+        anterior?.campos[atributos[posicion]]?.toString();
+    final titleController = TextEditingController(text: editar(0));
+    final subtitleController = TextEditingController(text: editar(1));
+    final detailController = TextEditingController(text: editar(2));
     final campos = datos == null
         ? null
         : const {
@@ -139,11 +208,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
             6: ['Tipo (entrada o salida)', 'Cantidad', 'Motivo'],
             7: ['Nombre completo', 'Correo', 'Rol local de productor'],
           }[i];
-    final shouldAdd = await showDialog<bool>(
+    final shouldAdd = await mostrarDialogoCompleto<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         scrollable: true,
-        title: Text(widget.module.addLabel),
+        title:
+            Text(anterior == null ? widget.module.addLabel : 'Editar registro'),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Column(
@@ -191,7 +261,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           ElevatedButton(
               onPressed: () => Navigator.pop(
                   dialogContext, titleController.text.trim().isNotEmpty),
-              child: const Text('Agregar')),
+              child: Text(anterior == null ? 'Agregar' : 'Guardar cambios')),
         ],
       ),
     );
@@ -206,7 +276,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
             titleController.text.trim(),
             subtitleController.text.trim(),
             detailController.text.trim(),
-            referencia);
+            referencia,
+            anterior: anterior);
         if (mounted) widget.onItemAdded();
       } catch (_) {
         if (mounted) {
@@ -249,7 +320,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Widget build(BuildContext context) {
     final visibleItems = _visibleItems;
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(26, 18, 26, 30),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1200),
@@ -260,18 +331,39 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 title: widget.module.title,
                 subtitle: widget.module.description,
                 action: ElevatedButton.icon(
-                  onPressed: _addItem,
+                  onPressed: () => _addItem(),
                   icon: const Icon(Icons.add_rounded, size: 18),
                   label: Text(widget.module.addLabel),
                 ),
               ),
+              if (widget.indice == 1) ...[
+                const SizedBox(height: 12),
+                TextButton.icon(
+                  onPressed: () async {
+                    await Navigator.of(context).push<void>(MaterialPageRoute(
+                      builder: (_) => const FichasProductorScreen(),
+                    ));
+                    if (mounted) widget.onVolverInicio?.call();
+                  },
+                  icon: const Icon(Icons.history),
+                  label:
+                      const Text('Consultar fichas del laboratorio anteriores'),
+                ),
+              ],
+              if (widget.indice == 5 && widget.datos != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                    onPressed: _abrirInspector,
+                    icon: const Icon(Icons.camera_alt_outlined),
+                    label: const Text('Registrar inspección de campo')),
+              ],
               const SizedBox(height: 21),
               Container(
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.agro.paper,
                     borderRadius: BorderRadius.circular(17),
-                    border: Border.all(color: AppColors.line)),
+                    border: Border.all(color: context.agro.line)),
                 child: Column(
                   children: [
                     TextField(
@@ -322,16 +414,16 @@ class _CatalogScreenState extends State<CatalogScreen> {
               Row(
                 children: [
                   Text('${visibleItems.length} registros',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 12,
-                          color: AppColors.muted,
+                          color: context.agro.muted,
                           fontWeight: FontWeight.w600)),
                   const Spacer(),
-                  const Icon(Icons.sort_rounded,
-                      size: 15, color: AppColors.muted),
+                  Icon(Icons.sort_rounded, size: 15, color: context.agro.muted),
                   const SizedBox(width: 5),
-                  const Text('Más recientes',
-                      style: TextStyle(fontSize: 11, color: AppColors.muted)),
+                  Text('Más recientes',
+                      style:
+                          TextStyle(fontSize: 11, color: context.agro.muted)),
                 ],
               ),
               const SizedBox(height: 11),
@@ -345,6 +437,18 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       padding: const EdgeInsets.only(bottom: 10),
                       child: _CatalogCard(
                           item: item,
+                          editar: widget.indice >= 1 &&
+                                  widget.indice <= 5 &&
+                                  widget.datos != null &&
+                                  item.id != null
+                              ? () => _addItem(item)
+                              : null,
+                          eliminar: widget.indice >= 1 &&
+                                  widget.indice <= 5 &&
+                                  widget.datos != null &&
+                                  item.id != null
+                              ? () => _eliminarRegistro(item)
+                              : null,
                           revertir:
                               widget.datos?.reversibles.containsKey(item) ==
                                       true
@@ -360,7 +464,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
 }
 
 class _CatalogCard extends StatelessWidget {
-  const _CatalogCard({required this.item, this.revertir});
+  const _CatalogCard(
+      {required this.item, this.revertir, this.editar, this.eliminar});
+  final VoidCallback? eliminar;
+  final VoidCallback? editar;
   final VoidCallback? revertir;
 
   final CatalogItem item;
@@ -370,18 +477,18 @@ class _CatalogCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.agro.paper,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.line)),
+          border: Border.all(color: context.agro.line)),
       child: Row(
         children: [
           Container(
             width: 43,
             height: 43,
             decoration: BoxDecoration(
-                color: const Color(0xFFEEF3E9),
+                color: context.agro.soft,
                 borderRadius: BorderRadius.circular(13)),
-            child: Icon(item.icon, color: AppColors.forestSoft, size: 21),
+            child: Icon(item.icon, color: context.agro.forestSoft, size: 21),
           ),
           const SizedBox(width: 13),
           Expanded(
@@ -394,19 +501,19 @@ class _CatalogCard extends StatelessWidget {
                   runSpacing: 4,
                   children: [
                     Text(item.title,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.ink)),
+                            color: context.agro.ink)),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 7, vertical: 3),
                       decoration: BoxDecoration(
-                          color: const Color(0xFFF2F4EF),
+                          color: context.agro.soft,
                           borderRadius: BorderRadius.circular(99)),
                       child: Text(item.tag,
-                          style: const TextStyle(
-                              color: AppColors.muted,
+                          style: TextStyle(
+                              color: context.agro.muted,
                               fontSize: 9,
                               fontWeight: FontWeight.w700)),
                     ),
@@ -414,39 +521,33 @@ class _CatalogCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(item.subtitle,
-                    style:
-                        const TextStyle(fontSize: 11, color: AppColors.muted)),
+                    style: TextStyle(fontSize: 11, color: context.agro.muted)),
                 const SizedBox(height: 3),
                 Text(item.detail,
-                    style: const TextStyle(
-                        fontSize: 10, color: AppColors.muted, height: 1.4)),
+                    style: TextStyle(
+                        fontSize: 12, color: context.agro.muted, height: 1.4)),
+                const SizedBox(height: 8),
+                AppStatusChip(state: item.state, compact: true),
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              AppStatusChip(state: item.state, compact: true),
-              const SizedBox(height: 7),
-              IconButton(
-                tooltip: revertir == null
-                    ? 'Más opciones (demostración)'
-                    : 'Revertir movimiento',
-                visualDensity: VisualDensity.compact,
-                onPressed: revertir ??
-                    () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                        content: Text(
-                            'Acciones adicionales disponibles en una versión conectada.'))),
-                icon: Icon(
-                    revertir == null
-                        ? Icons.more_horiz_rounded
-                        : Icons.undo_rounded,
-                    size: 19,
-                    color: AppColors.muted),
-              ),
-            ],
-          ),
+          if (editar != null)
+            PopupMenuButton<String>(
+              tooltip: 'Opciones del registro',
+              onSelected: (accion) =>
+                  accion == 'editar' ? editar!() : eliminar?.call(),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'editar', child: Text('Editar registro')),
+                PopupMenuItem(value: 'eliminar', child: Text('Dar de baja')),
+              ],
+            )
+          else if (revertir != null)
+            IconButton(
+              tooltip: 'Revertir movimiento',
+              onPressed: revertir,
+              icon:
+                  Icon(Icons.undo_rounded, size: 19, color: context.agro.muted),
+            ),
         ],
       ),
     );
@@ -470,14 +571,14 @@ class _FilterChip extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? AppColors.forest : const Color(0xFFF4F6F1),
+          color: selected ? context.agro.forest : context.agro.soft,
           borderRadius: BorderRadius.circular(99),
-          border:
-              Border.all(color: selected ? AppColors.forest : AppColors.line),
+          border: Border.all(
+              color: selected ? context.agro.forest : context.agro.line),
         ),
         child: Text(label,
             style: TextStyle(
-                color: selected ? Colors.white : AppColors.muted,
+                color: selected ? context.agro.onForest : context.agro.muted,
                 fontSize: 10,
                 fontWeight: FontWeight.w700)),
       ),

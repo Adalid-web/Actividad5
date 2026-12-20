@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:agrosmart_ai_frontend/core/database/agro_persistence.dart';
 import 'package:agrosmart_ai_frontend/core/database/sincronizacion_remota.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:drift/drift.dart';
 import 'package:sqlite3/open.dart';
 
 void main() {
@@ -58,7 +59,12 @@ void main() {
       comunidad: 'Tarija',
     );
     expect(await SyncDao(db).pending(organizacion), hasLength(1));
-    await sincronizacion.sincronizar();
+    final progreso = <(int, int, String)>[];
+    await sincronizacion.sincronizar(onProgress: (hechos, total, fase) {
+      progreso.add((hechos, total, fase));
+    });
+    expect(progreso, contains((1, 1, 'Enviando cambios')));
+    expect(progreso.last, (1, 1, 'Descargando cambios'));
     expect(await SyncDao(db).pending(organizacion), isEmpty);
     final remoto = await solicitar('GET', '/productores/$productor')
         as Map<String, dynamic>;
@@ -81,6 +87,18 @@ void main() {
         .getSingle();
     expect(fila.read<String>('nombre_completo'), 'Nombre actualizado en API');
     expect(fila.read<int>('version'), 2);
+    await FarmDao(db).eliminarProductor(
+      organizationId: organizacion,
+      id: productor,
+      expectedVersion: 2,
+    );
+    await sincronizacion.sincronizar();
+    final eliminado = await db.customSelect(
+      'SELECT eliminado FROM productores WHERE id=?',
+      variables: [Variable(productor)],
+    ).getSingle();
+    expect(eliminado.read<int>('eliminado'), 1);
+    expect(await SyncDao(db).pending(organizacion), isEmpty);
     expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
   },
       skip: url == null || token == null || organizacion == null,

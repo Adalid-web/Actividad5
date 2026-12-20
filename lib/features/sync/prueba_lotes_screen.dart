@@ -52,29 +52,41 @@ class _PruebaLotesScreenState extends State<PruebaLotesScreen>
   }
 
   void _resumirCuadros() {
-    if (_cuadros.isEmpty) return;
+    if (_cuadros.length < 2) {
+      debugPrint('Actividad 6 rendimiento: muestra insuficiente.');
+      return;
+    }
     const presupuesto = 1000000 / 60;
-    final lentos = _cuadros
-        .where((cuadro) =>
-            cuadro.buildDuration.inMicroseconds > presupuesto ||
-            cuadro.rasterDuration.inMicroseconds > presupuesto)
+    int instante(FrameTiming cuadro) =>
+        cuadro.timestampInMicroseconds(FramePhase.vsyncStart);
+    _cuadros.sort((a, b) => instante(a).compareTo(instante(b)));
+    final lentosUi = _cuadros
+        .where((cuadro) => cuadro.buildDuration.inMicroseconds > presupuesto)
+        .length;
+    final lentosRaster = _cuadros
+        .where((cuadro) => cuadro.rasterDuration.inMicroseconds > presupuesto)
         .length;
     final intervalos = <int>[
       for (var i = 1; i < _cuadros.length; i++)
-        _cuadros[i].timestampInMicroseconds(FramePhase.vsyncStart) -
-            _cuadros[i - 1].timestampInMicroseconds(FramePhase.vsyncStart)
+        instante(_cuadros[i]) - instante(_cuadros[i - 1])
     ];
     final saltos =
         intervalos.where((duracion) => duracion > presupuesto * 1.5).length;
-    debugPrint('Actividad 6 rendimiento: ${_cuadros.length} cuadros, '
-        '$lentos sobre 16,67 ms en UI o raster, $saltos intervalos sobre 25 ms.');
+    final lapso = instante(_cuadros.last) - instante(_cuadros.first);
+    if (lapso <= 0) return;
+    final fps = intervalos.length * 1000000 / lapso;
+    debugPrint('Actividad 6 rendimiento: ${fps.toStringAsFixed(1)} FPS, '
+        '${_cuadros.length} cuadros, UI >16,67 ms: $lentosUi, '
+        'raster >16,67 ms: $lentosRaster, intervalos >25 ms: $saltos.');
+    _inicioMedicion = null;
+    _cuadros.clear();
   }
 
   void _iniciar() {
     if (_procesando) return;
     _informe?.cancel();
     _cuadros.clear();
-    _inicioMedicion = _medir ? developer.Timeline.now : null;
+    _inicioMedicion = null;
     _finMedicion = null;
     _animacion.value = 0;
     _avance.value = null;
@@ -87,6 +99,7 @@ class _PruebaLotesScreenState extends State<PruebaLotesScreen>
     _suscripcion = procesarLote().listen(
       (progreso) {
         if (!mounted) return;
+        if (_medir) _inicioMedicion ??= developer.Timeline.now;
         _avance.value = progreso;
         unawaited(_animacion
             .animateTo(progreso.enviados / progreso.validos,

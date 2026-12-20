@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/agro_models.dart';
+import '../theme/app_theme.dart';
 
 class AppStatusChip extends StatelessWidget {
   const AppStatusChip({
@@ -14,28 +15,34 @@ class AppStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tint = switch (state) {
+      SyncState.synced => context.agro.leaf,
+      SyncState.pending => context.agro.amber,
+      SyncState.localOnly => context.agro.blue,
+    };
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 8 : 10,
         vertical: compact ? 5 : 7,
       ),
       decoration: BoxDecoration(
-        color: state.background,
+        color: tint.withValues(alpha: 0.11),
         borderRadius: BorderRadius.circular(99),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(state.icon, color: state.color, size: compact ? 12 : 14),
+          Icon(state.icon, color: tint, size: compact ? 12 : 14),
           const SizedBox(width: 5),
-          Text(
+          Flexible(
+              child: Text(
             state.label,
             style: TextStyle(
-              color: state.color,
+              color: tint,
               fontSize: compact ? 10 : 11,
               fontWeight: FontWeight.w700,
             ),
-          ),
+          )),
         ],
       ),
     );

@@ -41,7 +41,7 @@ Abre la actividad, ejecuta el lote y espera dos segundos después de finalizar. 
 & $adb -s emulator-5554 logcat -d -s flutter:I | Select-String 'Actividad 6 rendimiento'
 ```
 
-El resumen cuenta por separado los cuadros cuyo trabajo de UI o raster superó 16,67 ms y los intervalos superiores a 25 ms entre cuadros registrados. Conviene identificar el backend gráfico mediante `adb shell dumpsys SurfaceFlinger`. Un emulador con SwiftShader renderiza por software y sus resultados describen esa configuración.
+El resumen calcula la cadencia desde el primer bloque de progreso hasta el fin de la animación. Cuenta por separado los cuadros cuyo trabajo de UI superó 16,67 ms, los cuadros cuyo raster superó 16,67 ms y los intervalos superiores a 25 ms. Conviene identificar el backend gráfico mediante `adb shell dumpsys SurfaceFlinger`. Un emulador con SwiftShader renderiza por software y sus resultados describen esa configuración.
 
 ### Resultados observados en Android 34
 
@@ -53,6 +53,17 @@ Las pruebas usaron un APK profile y una resolución de 720 × 1280. Estos son lo
 | AVD temporal con Intel HD Graphics 630 | 162 y 139 | 99 y 93 |
 
 Ambas configuraciones completaron los lotes y conservaron el conteo de 50 registros inválidos. Ninguna acreditó 60 FPS sostenidos. Para documentar el objetivo en un dispositivo físico, repite la medición en modo profile y registra el modelo y la frecuencia de pantalla.
+
+El 15 de diciembre se repitió la prueba con GPU Intel, el mismo APK profile y resolución de 720 × 1280. Esta medición distingue el coste de UI del de raster.
+
+| Backend de Flutter | FPS por lote | Cuadros lentos de UI | Cuadros lentos de raster | Intervalos superiores a 25 ms |
+|---|---|---|---|---|
+| Impeller OpenGL ES | 48,1 y 38,7 | 0 y 1 | 76 y 83 | 45 y 71 |
+| Skia | 47,1 y 50,5 | 1 y 1 | 84 y 57 | 46 y 34 |
+
+El raster excedió el presupuesto con mayor frecuencia que la UI en los cuatro lotes. La comparación usó la opción de arranque de Android para desactivar Impeller durante dos corridas.
+
+Dos corridas adicionales en el emulador principal `emulator-5554`, en modo profile con Impeller y SwiftShader, registraron **39,3 FPS** y **40,6 FPS**. En ambas hubo un cuadro de UI sobre 16,67 ms. El raster superó ese umbral en 178 de 189 cuadros y en 172 de 195, respectivamente.
 
 ## Análisis crítico
 

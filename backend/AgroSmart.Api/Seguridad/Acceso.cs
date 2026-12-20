@@ -48,7 +48,8 @@ public static class Acceso
     public static async Task<IResult> IniciarAsync(AccesoDto dto, NpgsqlDataSource fuente,
         SymmetricSecurityKey clave, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(dto.Correo) || dto.Contrasena is not { Length: > 0 and <= 256 })
+        if (string.IsNullOrWhiteSpace(dto.Correo) || dto.Correo.Trim().Length > 254 ||
+            dto.Contrasena is not { Length: > 0 and <= 256 })
             return Results.Unauthorized();
         await using var cmd = fuente.CreateCommand("""
             SELECT u.id,c.hash_contrasena,c.sal,u.nombre_completo,u.correo

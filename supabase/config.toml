@@ -1,0 +1,7 @@
+project_id = "agrosmart"
+
+[functions.auth-login]
+verify_jwt = false
+
+[functions.app-update-check]
+verify_jwt = false

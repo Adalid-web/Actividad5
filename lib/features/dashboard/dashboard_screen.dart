@@ -1,18 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/agro_models.dart';
+import '../../core/data/datos_locales.dart';
+import 'planificacion_campo.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/agro_ui_components.dart';
 import '../../core/widgets/metric_card.dart';
 import '../../core/widgets/section_heading.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen(
       {this.modulos,
+      this.datos,
+      this.userName = 'María',
       required this.onNavigate,
       required this.isOffline,
       required this.pendingCount,
       super.key});
 
+  final DatosLocales? datos;
+  final String userName;
   final Map<int, CatalogModule>? modulos;
   final ValueChanged<int> onNavigate;
   final bool isOffline;
@@ -21,18 +28,89 @@ class DashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(26, 18, 26, 30),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1320),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _WelcomeBanner(isOffline: isOffline),
-              const SizedBox(height: 24),
+              _WelcomeBanner(
+                  isOffline: isOffline,
+                  name: userName.trim().split(" ").first,
+                  pending: pendingCount,
+                  onSync: () => onNavigate(9)),
+              const SizedBox(height: 14),
+              KortexSpotlightCard(
+                padding: const EdgeInsets.all(15),
+                borderRadius: 20,
+                child: Row(
+                  children: [
+                    const KortexBotAvatar(size: 46),
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Asistente Nexus IA',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              HudTelemetryChip(
+                                label: 'AGROMLP v2',
+                                color: AppColors.lime,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Asistente local, cálculo de dosis y análisis de hojas.',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.72),
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () => onNavigate(8),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.lime,
+                        foregroundColor: AppColors.obsidian,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                        textStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      child: const Text('Abrir'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text("Resumen de campo",
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 12),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final columns = constraints.maxWidth >= 850 ? 4 : 2;
+                  final columns = constraints.maxWidth >= 850
+                      ? 4
+                      : constraints.maxWidth < 270
+                          ? 1
+                          : 2;
                   const spacing = 13.0;
                   final width =
                       (constraints.maxWidth - (spacing * (columns - 1))) /
@@ -51,7 +129,7 @@ class DashboardScreen extends StatelessWidget {
                                   ? '+8 este mes'
                                   : 'Registros locales',
                               icon: Icons.groups_2_outlined,
-                              tint: AppColors.leaf)),
+                              tint: context.agro.leaf)),
                       SizedBox(
                           width: width,
                           child: MetricCard(
@@ -62,7 +140,7 @@ class DashboardScreen extends StatelessWidget {
                                   ? 'En 6 municipios'
                                   : 'Registros locales',
                               icon: Icons.terrain_outlined,
-                              tint: AppColors.blue)),
+                              tint: context.agro.blue)),
                       SizedBox(
                           width: width,
                           child: MetricCard(
@@ -73,7 +151,7 @@ class DashboardScreen extends StatelessWidget {
                                   ? '7 cultivos registrados'
                                   : 'Registros locales',
                               icon: Icons.grass_outlined,
-                              tint: AppColors.amber)),
+                              tint: context.agro.amber)),
                       SizedBox(
                           width: width,
                           child: MetricCard(
@@ -81,7 +159,7 @@ class DashboardScreen extends StatelessWidget {
                               value: pendingCount.toString(),
                               caption: 'Por sincronizar',
                               icon: Icons.cloud_upload_outlined,
-                              tint: AppColors.red)),
+                              tint: context.agro.red)),
                     ],
                   );
                 },
@@ -90,14 +168,16 @@ class DashboardScreen extends StatelessWidget {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final wide = constraints.maxWidth >= 920;
-                  const chart = _ActivityChart();
+                  final chart = datos == null
+                      ? const _ActivityChart()
+                      : PlanificacionCampo(datos: datos!);
                   final updates =
                       _RecentActivity(modulos: modulos, onNavigate: onNavigate);
                   if (wide) {
                     return Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Expanded(flex: 6, child: chart),
+                        Expanded(flex: 6, child: chart),
                         const SizedBox(width: 16),
                         Expanded(flex: 5, child: updates),
                       ],
@@ -137,7 +217,7 @@ class DashboardScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 20),
-              const _DemoNote(),
+              if (modulos == null) const _DemoNote(),
             ],
           ),
         ),
@@ -147,109 +227,138 @@ class DashboardScreen extends StatelessWidget {
 }
 
 class _WelcomeBanner extends StatelessWidget {
-  const _WelcomeBanner({required this.isOffline});
-
+  const _WelcomeBanner(
+      {required this.isOffline,
+      required this.name,
+      required this.pending,
+      required this.onSync});
   final bool isOffline;
+  final String name;
+  final int pending;
+  final VoidCallback onSync;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(25),
-      decoration: BoxDecoration(
-        color: AppColors.forest,
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          colors: [AppColors.forest, Color(0xFF285B43)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+    const months = [
+      'enero',
+      'febrero',
+      'marzo',
+      'abril',
+      'mayo',
+      'junio',
+      'julio',
+      'agosto',
+      'septiembre',
+      'octubre',
+      'noviembre',
+      'diciembre'
+    ];
+    const days = [
+      'lunes',
+      'martes',
+      'miércoles',
+      'jueves',
+      'viernes',
+      'sábado',
+      'domingo'
+    ];
+    final now = DateTime.now();
+    final dark = context.agro.dark;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: CustomPaint(
+        painter: _Valley(dark),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 30),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+                '${days[now.weekday - 1]}, ${now.day} de ${months[now.month - 1]}'
+                    .toUpperCase(),
+                style: const TextStyle(
+                    color: AppColors.lime,
+                    fontSize: 11,
+                    letterSpacing: 1.1,
+                    fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                HudTelemetryChip(
+                  label: isOffline ? 'OFFLINE-FIRST' : 'CONECTADO',
+                  icon: isOffline ? Icons.wifi_off_rounded : Icons.wifi_rounded,
+                  color: isOffline ? const Color(0xFFFF9A45) : AppColors.signal,
+                ),
+                const HudTelemetryChip(
+                  label: 'NEXUS AGRO 4.0',
+                  icon: Icons.bolt_rounded,
+                  color: AppColors.lime,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Padding(
+                padding: const EdgeInsets.only(right: 38),
+                child: Text('¡Buen día, $name!',
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 27,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.9))),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: onSync,
+              style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.lime,
+                  foregroundColor: AppColors.obsidian),
+              icon: Icon(isOffline ? Icons.cloud_off_outlined : Icons.sync,
+                  size: 17),
+              label: Text(pending == 0
+                  ? 'Sin pendientes'
+                  : pending == 1
+                      ? '1 cambio pendiente'
+                      : '$pending cambios pendientes'),
+            ),
+          ]),
         ),
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: 6,
-            top: -18,
-            child: Icon(Icons.eco_rounded,
-                size: 146, color: Colors.white.withValues(alpha: 0.055)),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.wb_sunny_outlined,
-                      color: AppColors.lime, size: 17),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      'LUNES, 14 DE DICIEMBRE DE 2026',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.72),
-                        fontSize: 10,
-                        letterSpacing: 1.1,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 15),
-              const Text('¡Buen día, María!',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 27,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6)),
-              const SizedBox(height: 7),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 540),
-                child: Text(
-                  'Tu operación agrícola está tomando forma. Aquí tienes un resumen de lo que sucede en tus campos.',
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.76),
-                      fontSize: 13,
-                      height: 1.5),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                  border:
-                      Border.all(color: Colors.white.withValues(alpha: 0.12)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                        isOffline ? Icons.wifi_off_rounded : Icons.wifi_rounded,
-                        color: AppColors.lime,
-                        size: 15),
-                    const SizedBox(width: 7),
-                    Flexible(
-                      child: Text(
-                        isOffline
-                            ? 'Trabajando sin conexión'
-                            : 'Conexión disponible',
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }
+}
+
+class _Valley extends CustomPainter {
+  const _Valley(this.dark);
+  final bool dark;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final sky = dark ? const Color(0xFF142F3A) : const Color(0xFF105445);
+    canvas.drawColor(sky, BlendMode.srcOver);
+    final sun = Offset(w - 42, h * .26);
+    final paint = Paint()
+      ..color = dark ? const Color(0xFFDBF2FA) : const Color(0xFFFFD183);
+    canvas.drawCircle(sun, 17, paint);
+    if (dark) canvas.drawCircle(sun.translate(-7, -5), 15, paint..color = sky);
+    final hills = dark
+        ? const [0xFF235155, 0xFF23615C, 0xFF193F38]
+        : const [0xFF44886B, 0xFF80AF67, 0xFF246A4F];
+    for (var i = 0; i < hills.length; i++) {
+      final ridge = Path()
+        ..moveTo(0, h * (.78 + i * .08))
+        ..cubicTo(w * .35, h * (.66 + i * .12), w * .56, h * (1.2 - i * .15), w,
+            h * (.42 + i * .19))
+        ..lineTo(w, h)
+        ..lineTo(0, h)
+        ..close();
+      canvas.drawPath(ridge, paint..color = Color(hills[i]));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Valley oldDelegate) => dark != oldDelegate.dark;
 }
 
 class _ActivityChart extends StatelessWidget {
@@ -262,9 +371,9 @@ class _ActivityChart extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.agro.paper,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.agro.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -290,8 +399,8 @@ class _ActivityChart extends StatelessWidget {
                                 fontSize: 9,
                                 fontWeight: FontWeight.w700,
                                 color: selected
-                                    ? AppColors.forest
-                                    : AppColors.muted)),
+                                    ? context.agro.forest
+                                    : context.agro.muted)),
                         const SizedBox(height: 6),
                         Expanded(
                           child: Align(
@@ -302,8 +411,8 @@ class _ActivityChart extends StatelessWidget {
                               child: Container(
                                 decoration: BoxDecoration(
                                   color: selected
-                                      ? AppColors.forest
-                                      : const Color(0xFFDCE9D2),
+                                      ? context.agro.forest
+                                      : context.agro.soft,
                                   borderRadius: BorderRadius.circular(7),
                                 ),
                               ),
@@ -315,8 +424,8 @@ class _ActivityChart extends StatelessWidget {
                             style: TextStyle(
                                 fontSize: 10,
                                 color: selected
-                                    ? AppColors.forest
-                                    : AppColors.muted,
+                                    ? context.agro.forest
+                                    : context.agro.muted,
                                 fontWeight: selected
                                     ? FontWeight.w800
                                     : FontWeight.w500)),
@@ -328,21 +437,21 @@ class _ActivityChart extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 17),
-          const Row(
+          Row(
             children: [
-              Icon(Icons.circle, color: AppColors.leaf, size: 8),
-              SizedBox(width: 6),
+              Icon(Icons.circle, color: context.agro.leaf, size: 8),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   'Actividades registradas',
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10, color: AppColors.muted),
+                  style: TextStyle(fontSize: 10, color: context.agro.muted),
                 ),
               ),
               Text('Últimos 7 días',
                   style: TextStyle(
                       fontSize: 10,
-                      color: AppColors.muted,
+                      color: context.agro.muted,
                       fontWeight: FontWeight.w600)),
             ],
           ),
@@ -363,9 +472,9 @@ class _RecentActivity extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.agro.paper,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.agro.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -388,23 +497,23 @@ class _RecentActivity extends StatelessWidget {
                       detail: item.subtitle,
                       status: item.state.label))
           else ...[
-            const _ActivityRow(
+            _ActivityRow(
                 icon: Icons.water_drop_outlined,
-                tint: AppColors.blue,
+                tint: context.agro.blue,
                 title: 'Riego programado',
                 detail: 'Viñedo La Esperanza · Hace 25 min',
                 status: 'Pendiente'),
             const Divider(height: 22),
-            const _ActivityRow(
+            _ActivityRow(
                 icon: Icons.grass_outlined,
-                tint: AppColors.leaf,
+                tint: context.agro.leaf,
                 title: 'Control de malezas',
                 detail: 'Parcela El Nogal · Ayer',
                 status: 'Sincronizado'),
             const Divider(height: 22),
-            const _ActivityRow(
+            _ActivityRow(
                 icon: Icons.inventory_2_outlined,
-                tint: AppColors.amber,
+                tint: context.agro.amber,
                 title: 'Movimiento de inventario',
                 detail: 'Bodega principal · Ayer',
                 status: 'Sincronizado'),
@@ -448,27 +557,26 @@ class _ActivityRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.ink)),
+                      color: context.agro.ink)),
               const SizedBox(height: 3),
               Text(detail,
-                  style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+                  style: TextStyle(fontSize: 10, color: context.agro.muted)),
             ],
           ),
         ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
-              color:
-                  pending ? const Color(0xFFFFF2DD) : const Color(0xFFE8F3EB),
+              color: pending ? context.agro.warm : context.agro.soft,
               borderRadius: BorderRadius.circular(99)),
           child: Text(status,
               style: TextStyle(
                   fontSize: 9,
                   fontWeight: FontWeight.w700,
-                  color: pending ? AppColors.amber : AppColors.leaf)),
+                  color: pending ? context.agro.amber : context.agro.leaf)),
         ),
       ],
     );
@@ -501,18 +609,19 @@ class _DemoNote extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-          color: const Color(0xFFF0F3EB),
-          borderRadius: BorderRadius.circular(14)),
-      child: const Row(
+          color: context.agro.soft, borderRadius: BorderRadius.circular(14)),
+      child: Row(
         children: [
           Icon(Icons.info_outline_rounded,
-              color: AppColors.forestSoft, size: 17),
-          SizedBox(width: 10),
+              color: context.agro.forestSoft, size: 17),
+          const SizedBox(width: 10),
           Expanded(
               child: Text(
                   'Esta maqueta utiliza información ficticia. Los cambios que realices solo viven durante la sesión.',
                   style: TextStyle(
-                      color: AppColors.forestSoft, fontSize: 11, height: 1.4))),
+                      color: context.agro.forestSoft,
+                      fontSize: 11,
+                      height: 1.4))),
         ],
       ),
     );

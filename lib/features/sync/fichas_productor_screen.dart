@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../core/widgets/dialogo.dart';
 
 import '../../core/data/api_agrosmart.dart';
 import '../../core/database/database.dart';
@@ -51,7 +52,7 @@ class _FichasProductorScreenState extends State<FichasProductorScreen> {
       return n < 1 || n > 120 ? 'Ingresa entre 1 y 120 caracteres.' : null;
     }
 
-    final guardar = await showDialog<bool>(
+    final guardar = await mostrarDialogoCompleto<bool>(
         context: context,
         builder: (dialogo) => AlertDialog(
                 scrollable: true,
@@ -85,10 +86,8 @@ class _FichasProductorScreenState extends State<FichasProductorScreen> {
                 ]));
     final valores = (nombre.text, comunidad.text);
     // El diálogo puede seguir animando el cierre cuando se completa su Future.
-    Timer(const Duration(milliseconds: 350), () {
-      nombre.dispose();
-      comunidad.dispose();
-    });
+    nombre.dispose();
+    comunidad.dispose();
     if (guardar == true && mounted) {
       await _conservar(() async {
         await (await _apertura)
@@ -129,41 +128,41 @@ class _FichasProductorScreenState extends State<FichasProductorScreen> {
 
   Future<void> _sincronizar() async {
     if (_url.isEmpty) {
-      setState(() => _error = 'Configura AGRO_LAB_URL para conectar la API.');
+      setState(() => _error = 'No pudimos conectar. Inténtalo de nuevo.');
       return;
     }
     final correo = TextEditingController();
     final clave = TextEditingController();
-    final credenciales = await showDialog<({String correo, String clave})>(
-        context: context,
-        builder: (dialogo) => AlertDialog(
-                scrollable: true,
-                title: const Text('Acceso a la API'),
-                content: Column(mainAxisSize: MainAxisSize.min, children: [
-                  TextField(
-                      controller: correo,
-                      textInputAction: TextInputAction.next,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(labelText: 'Correo')),
-                  TextField(
-                      controller: clave,
-                      obscureText: true,
-                      decoration:
-                          const InputDecoration(labelText: 'Contraseña')),
-                ]),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(dialogo),
-                      child: const Text('Cancelar')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(dialogo,
-                          (correo: correo.text.trim(), clave: clave.text)),
-                      child: const Text('Conectar')),
-                ]));
-    Timer(const Duration(milliseconds: 350), () {
-      correo.dispose();
-      clave.dispose();
-    });
+    final credenciales =
+        await mostrarDialogoCompleto<({String correo, String clave})>(
+            context: context,
+            builder: (dialogo) => AlertDialog(
+                    scrollable: true,
+                    title: const Text('Acceso a la cuenta'),
+                    content: Column(mainAxisSize: MainAxisSize.min, children: [
+                      TextField(
+                          controller: correo,
+                          textInputAction: TextInputAction.next,
+                          keyboardType: TextInputType.emailAddress,
+                          decoration:
+                              const InputDecoration(labelText: 'Correo')),
+                      TextField(
+                          controller: clave,
+                          obscureText: true,
+                          decoration:
+                              const InputDecoration(labelText: 'Contraseña')),
+                    ]),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(dialogo),
+                          child: const Text('Cancelar')),
+                      FilledButton(
+                          onPressed: () => Navigator.pop(dialogo,
+                              (correo: correo.text.trim(), clave: clave.text)),
+                          child: const Text('Conectar')),
+                    ]));
+    correo.dispose();
+    clave.dispose();
     if (credenciales == null || !mounted) return;
     setState(() {
       _ocupado = true;
@@ -187,14 +186,15 @@ class _FichasProductorScreenState extends State<FichasProductorScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('PUSH y PULL completados.')));
       }
-    } on ErrorApiRemota catch (error) {
+    } on ErrorApiRemota {
       if (mounted) {
-        setState(() => _error = '$error Los cambios siguen en SQLite.');
+        setState(() =>
+            _error = 'No pudimos conectar. Los cambios siguen guardados.');
       }
     } on TimeoutException {
       if (mounted) {
-        setState(() => _error =
-            'La API no respondió a tiempo. Los cambios siguen en SQLite.');
+        setState(() =>
+            _error = 'No pudimos conectar. Los cambios siguen guardados.');
       }
     } catch (error) {
       debugPrint(

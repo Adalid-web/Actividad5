@@ -23,16 +23,18 @@ class EmptyState extends StatelessWidget {
           Container(
             width: 58,
             height: 58,
-            decoration: const BoxDecoration(
-              color: Color(0xFFEDF2E9),
+            decoration: BoxDecoration(
+              color: context.agro.soft,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: AppColors.forestSoft, size: 25),
+            child: Icon(icon, color: context.agro.forestSoft, size: 25),
           ),
           const SizedBox(height: 14),
           Text(title, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 5),
-          Text(description, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
+          Text(description,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium),
         ],
       ),
     );

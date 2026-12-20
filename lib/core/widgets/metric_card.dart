@@ -20,43 +20,52 @@ class MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.agro;
     return Container(
-      padding: const EdgeInsets.all(17),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        color: palette.paper,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: palette.line),
+        gradient: palette.dark
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  tint.withValues(alpha: 0.08),
+                  palette.paper,
+                ],
+              )
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-              ),
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: tint.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(11),
+          Row(children: [
+            Expanded(
+              child: Text(
+                value,
+                style: TextStyle(
+                  color: palette.ink,
+                  fontSize: 27,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.9,
                 ),
-                child: Icon(icon, color: tint, size: 18),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: const TextStyle(
-              color: AppColors.ink,
-              fontSize: 27,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.7,
             ),
-          ),
-          const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: tint.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: tint.withValues(alpha: 0.25)),
+              ),
+              child: Icon(icon, color: tint, size: 19),
+            ),
+          ]),
+          const SizedBox(height: 11),
+          Text(label, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 3),
           Text(caption, style: Theme.of(context).textTheme.bodySmall),
         ],
       ),

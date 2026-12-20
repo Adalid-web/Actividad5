@@ -36,8 +36,14 @@ class CatalogItem {
     required this.tag,
     required this.state,
     required this.icon,
+    this.id,
+    this.version,
+    this.campos = const {},
   });
 
+  final String? id;
+  final int? version;
+  final Map<String, Object?> campos;
   final String title;
   final String subtitle;
   final String detail;

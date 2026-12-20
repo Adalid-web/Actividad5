@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../database/agro_persistence.dart';
+import '../database/sincronizacion_remota.dart';
 import '../models/agro_models.dart';
 import 'mock_data.dart';
 
@@ -15,7 +16,9 @@ class DatosLocales {
   final String idOrganizacion;
   final String idUsuario;
   final List<String>? rolesRemotos;
-  final Future<void> Function()? sincronizarRemoto;
+  final Future<void> Function({ProgresoSincronizacion? onProgress})?
+      sincronizarRemoto;
+  ProgresoSincronizacion? onSyncProgress;
   final AgroDatabase db;
   static const org = SyntheticSeedIds.organization;
   static const usuario = SyntheticSeedIds.user;
@@ -156,6 +159,9 @@ class DatosLocales {
         }
         opciones[i]![id] = titulo;
         items.add(CatalogItem(
+            id: id,
+            version: d['version'] as int?,
+            campos: Map.unmodifiable(d),
             title: titulo,
             subtitle: sub,
             detail: info,
@@ -186,8 +192,36 @@ class DatosLocales {
     }
   }
 
-  Future<void> agregar(int i, String titulo, String sub, String detalle,
-      String? referencia) async {
+  Future<void> eliminarProductor(CatalogItem item) => eliminarRegistro(1, item);
+
+  Future<void> eliminarRegistro(int indice, CatalogItem item) async {
+    await FarmDao(db).eliminarRegistro(
+      entidad: tablas[indice],
+      organizationId: idOrganizacion,
+      id: item.id!,
+      expectedVersion: item.version!,
+      usuarioId: idUsuario,
+    );
+    await cargar();
+  }
+
+  Future<void> editarProductor(CatalogItem anterior, String nombre,
+      String comunidad, String telefono) async {
+    await FarmDao(db).guardarProductor(
+      organizationId: idOrganizacion,
+      nombreCompleto: nombre,
+      comunidad: comunidad,
+      telefono: telefono.isEmpty ? null : telefono,
+      id: anterior.id!,
+      expectedVersion: anterior.version!,
+      usuarioId: idUsuario,
+    );
+    await cargar();
+  }
+
+  Future<void> agregar(
+      int i, String titulo, String sub, String detalle, String? referencia,
+      {CatalogItem? anterior}) async {
     final dao = FarmDao(db);
     final ahora = utcNowIso();
     double numero(String valor) {
@@ -202,6 +236,8 @@ class DatosLocales {
       case 1:
         await dao.guardarProductor(
             organizationId: idOrganizacion,
+            id: anterior?.id,
+            expectedVersion: anterior?.version,
             nombreCompleto: titulo,
             comunidad: sub,
             telefono: detalle.isEmpty ? null : detalle,
@@ -209,6 +245,8 @@ class DatosLocales {
       case 2:
         await dao.guardarParcela(
             organizationId: idOrganizacion,
+            id: anterior?.id,
+            expectedVersion: anterior?.version,
             productorId: referencia!,
             nombre: titulo,
             ubicacion: sub,
@@ -217,9 +255,14 @@ class DatosLocales {
       case 3:
         await dao.guardarLoteCultivo(
             organizationId: idOrganizacion,
+            id: anterior?.id,
+            expectedVersion: anterior?.version,
             parcelaId: referencia!,
             cultivo: titulo,
             variedad: sub,
+            fechaCosechaUtc: anterior?.campos['fecha_cosecha'] as String?,
+            estadoCultivo:
+                anterior?.campos['estado_cultivo'] as String? ?? 'planificado',
             fechaSiembraUtc: detalle.isEmpty
                 ? ahora
                 : DateTime.parse(detalle).toUtc().toIso8601String(),
@@ -227,6 +270,8 @@ class DatosLocales {
       case 4:
         await dao.guardarInsumo(
             organizationId: idOrganizacion,
+            id: anterior?.id,
+            expectedVersion: anterior?.version,
             nombre: titulo,
             categoria: sub.isEmpty ? 'General' : sub,
             unidadMedidaId: referencia!,
@@ -235,9 +280,16 @@ class DatosLocales {
       case 5:
         await dao.guardarActividad(
             organizationId: idOrganizacion,
+            id: anterior?.id,
+            expectedVersion: anterior?.version,
             parcelaId: referencia!,
             titulo: titulo,
             descripcion: sub,
+            loteCultivoId: anterior?.campos['parcela_id'] == referencia
+                ? anterior?.campos['lote_cultivo_id'] as String?
+                : null,
+            estadoActividad:
+                anterior?.campos['estado_actividad'] as String? ?? 'pendiente',
             fechaProgramadaUtc: detalle.isEmpty
                 ? ahora
                 : DateTime.parse(detalle).toUtc().toIso8601String(),
@@ -281,28 +333,13 @@ class DatosLocales {
     final remoto = sincronizarRemoto;
     if (remoto != null) {
       try {
-        await remoto();
+        await remoto(onProgress: onSyncProgress);
       } finally {
         await cargar();
       }
       return;
     }
-    final dao = SyncDao(db);
-    final repo = SyncRepository(dao);
-    await db.transaction(() async {
-      final cola = await dao.pending(idOrganizacion);
-      for (final op in cola) {
-        await repo.marcarSincronizada(
-            organizationId: idOrganizacion,
-            operationId: op['id_operacion']! as String);
-      }
-      final punto = await dao.checkpoint(idOrganizacion, idUsuario);
-      final anterior = int.tryParse(punto?['cursor']?.toString() ?? '') ?? 0;
-      await repo.guardarPuntoControl(
-          organizationId: idOrganizacion,
-          clientId: idUsuario,
-          cursor: (anterior + cola.length).toString());
-    });
-    await cargar();
+    throw StateError(
+        'Servidor sin configurar. Los cambios permanecen pendientes.');
   }
 }

@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/data/conectividad.dart';
 import '../../core/data/datos_locales.dart';
 import '../../core/models/agro_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/section_heading.dart';
 
+import '../inspector/ui/inspector_screen.dart';
 import 'prueba_lotes_screen.dart';
 import 'fichas_productor_screen.dart';
 
@@ -15,6 +19,10 @@ class SyncScreen extends StatefulWidget {
       required this.pendingCount,
       required this.onConnectivityChanged,
       required this.onSyncCompleted,
+      this.automaticSyncing = false,
+      this.automaticError,
+      this.onVincularCuenta,
+      this.estadoRed = const EstadoRed(),
       super.key});
 
   final DatosLocales? datos;
@@ -22,6 +30,10 @@ class SyncScreen extends StatefulWidget {
   final int pendingCount;
   final ValueChanged<bool> onConnectivityChanged;
   final Future<void> Function() onSyncCompleted;
+  final bool automaticSyncing;
+  final String? automaticError;
+  final VoidCallback? onVincularCuenta;
+  final EstadoRed estadoRed;
 
   @override
   State<SyncScreen> createState() => _SyncScreenState();
@@ -30,30 +42,57 @@ class SyncScreen extends StatefulWidget {
 class _SyncScreenState extends State<SyncScreen> {
   bool _syncing = false;
   DateTime? _lastSync;
+  int _completados = 0;
+  int _total = 0;
+  String _fase = '';
+  String? _fallo;
+
+  void _actualizarProgreso(int completados, int total, String fase) {
+    if (!mounted) return;
+    setState(() {
+      _completados = completados;
+      _total = total;
+      _fase = fase;
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.datos?.onSyncProgress = null;
+    super.dispose();
+  }
 
   bool get conectado => widget.datos?.sincronizarRemoto != null;
 
   Future<void> _simulateSync() async {
-    if (widget.isOffline ||
-        _syncing ||
-        (!conectado && widget.pendingCount == 0)) {
+    if (widget.isOffline || _syncing || !conectado) {
       return;
     }
-    setState(() => _syncing = true);
-    final completedCount = widget.pendingCount;
-    if (!conectado) {
-      await Future<void>.delayed(const Duration(milliseconds: 1100));
-    }
+    setState(() {
+      _syncing = true;
+      _fallo = null;
+      _fase = 'Preparando cambios';
+      _total = 0;
+      _completados = 0;
+    });
     if (!mounted) return;
     try {
+      widget.datos?.onSyncProgress = _actualizarProgreso;
       await widget.onSyncCompleted();
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
-      setState(() => _syncing = false);
+      setState(() {
+        _syncing = false;
+        _fallo = error is TimeoutException
+            ? 'Tiempo de espera agotado. Los cambios siguen guardados.'
+            : 'No se pudo sincronizar. Los cambios pendientes siguen guardados.';
+      });
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text(
               'No se pudo completar la sincronización. Los cambios siguen guardados.')));
       return;
+    } finally {
+      widget.datos?.onSyncProgress = null;
     }
     if (!mounted) return;
     setState(() {
@@ -62,10 +101,7 @@ class _SyncScreenState extends State<SyncScreen> {
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-          content: Text(conectado
-              ? 'Intercambio con el servidor completado.'
-              : 'Simulación completada: $completedCount registros marcados como sincronizados.')),
+      const SnackBar(content: Text('Sincronización completada.')),
     );
   }
 
@@ -80,15 +116,13 @@ class _SyncScreenState extends State<SyncScreen> {
     if (time == null) return 'Todavía no se ha ejecutado en esta sesión';
     final hour = time.hour.toString().padLeft(2, '0');
     final minute = time.minute.toString().padLeft(2, '0');
-    return conectado
-        ? 'Hoy a las $hour:$minute'
-        : 'Hoy a las $hour:$minute · Simulación local';
+    return 'Hoy a las $hour:$minute';
   }
 
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(26, 18, 26, 30),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
@@ -101,19 +135,39 @@ class _SyncScreenState extends State<SyncScreen> {
                     'Controla los cambios locales y su estado de conexión.',
               ),
               const SizedBox(height: 12),
-              OutlinedButton.icon(
+              if (widget.datos == null) ...[
+                OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                            builder: (_) => const PruebaLotesScreen())),
+                    icon: const Icon(Icons.science_outlined),
+                    label: const Text('Actividad 6 · Prueba de lotes')),
+                OutlinedButton.icon(
                   onPressed: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
-                          builder: (_) => const PruebaLotesScreen())),
-                  icon: const Icon(Icons.science_outlined),
-                  label: const Text('Actividad 6 · Prueba de lotes')),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                        builder: (_) => const FichasProductorScreen())),
-                icon: const Icon(Icons.cloud_sync_outlined),
-                label: const Text('Actividad 7 · Fichas de productores'),
-              ),
+                          builder: (_) => const FichasProductorScreen())),
+                  icon: const Icon(Icons.cloud_sync_outlined),
+                  label: const Text('Actividad 7 · Fichas de productores'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                          builder: (_) => const InspectorScreen())),
+                  icon: const Icon(Icons.camera_alt_outlined),
+                  label: const Text('Actividad 8 · Inspector de campo'),
+                ),
+              ],
+              if (!conectado && widget.onVincularCuenta != null) ...[
+                const SizedBox(height: 15),
+                Text('Los cambios locales esperan una cuenta autorizada.',
+                    style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: widget.onVincularCuenta,
+                  icon: const Icon(Icons.cloud_upload_outlined),
+                  label: const Text('Vincular mi cuenta'),
+                ),
+              ],
               const SizedBox(height: 21),
               Container(
                 padding: const EdgeInsets.all(23),
@@ -163,10 +217,10 @@ class _SyncScreenState extends State<SyncScreen> {
                           constraints: const BoxConstraints(maxWidth: 490),
                           child: Text(
                             widget.isOffline
-                                ? 'Puedes seguir registrando información. Los cambios pendientes quedan guardados en SQLite.'
+                                ? 'Puedes seguir registrando información. Los cambios pendientes quedan guardados en el dispositivo.'
                                 : conectado
-                                    ? 'Envía los cambios locales y descarga las actualizaciones de la organización.'
-                                    : 'Ejecuta la simulación para actualizar los estados locales.',
+                                    ? 'La aplicación envía los cambios automáticamente y descarga las actualizaciones de la organización.'
+                                    : 'Internet disponible. Inicia sesión para sincronizar tus cambios.',
                             style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.75),
                                 fontSize: 12,
@@ -181,11 +235,11 @@ class _SyncScreenState extends State<SyncScreen> {
                         style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.lime,
                             foregroundColor: AppColors.forest),
-                        onPressed: widget.isOffline
-                            ? () => widget.onConnectivityChanged(false)
-                            : (!conectado && widget.pendingCount == 0
-                                ? null
-                                : _simulateSync),
+                        onPressed: (_syncing || widget.automaticSyncing)
+                            ? null
+                            : widget.isOffline
+                                ? () => widget.onConnectivityChanged(false)
+                                : (!conectado ? null : _simulateSync),
                         icon: Icon(
                             widget.isOffline
                                 ? Icons.wifi_rounded
@@ -194,14 +248,12 @@ class _SyncScreenState extends State<SyncScreen> {
                                     : Icons.cloud_upload_outlined),
                             size: 17),
                         label: Text(widget.isOffline
-                            ? 'Activar conexión'
+                            ? 'Comprobar conexión'
                             : (_syncing
                                 ? 'Sincronizando...'
                                 : (conectado
-                                    ? 'Sincronizar con el servidor'
-                                    : (widget.pendingCount == 0
-                                        ? 'Todo sincronizado'
-                                        : 'Simular sincronización')))),
+                                    ? 'Sincronizar ahora'
+                                    : 'Inicia sesión para sincronizar'))),
                       ),
                     );
                     if (stacked) {
@@ -217,6 +269,34 @@ class _SyncScreenState extends State<SyncScreen> {
                   },
                 ),
               ),
+              if (widget.automaticError != null) ...[
+                const SizedBox(height: 12),
+                Text(widget.automaticError!),
+              ],
+              if (widget.automaticSyncing && !_syncing) ...[
+                const SizedBox(height: 12),
+                const LinearProgressIndicator(),
+                const Text('Sincronización automática en curso'),
+              ],
+              if (_syncing) ...[
+                const SizedBox(height: 16),
+                Text(_fase),
+                if (_total > 0)
+                  Text('Cambios revisados: $_completados de $_total'),
+                LinearProgressIndicator(
+                    value: _total > 0 && _completados < _total
+                        ? _completados / _total
+                        : null),
+              ],
+              if (_fallo != null) ...[
+                const SizedBox(height: 16),
+                Text(_fallo!, style: TextStyle(color: context.agro.red)),
+                OutlinedButton.icon(
+                  onPressed: widget.isOffline ? null : _simulateSync,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Reintentar'),
+                ),
+              ],
               const SizedBox(height: 17),
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -235,7 +315,7 @@ class _SyncScreenState extends State<SyncScreen> {
                               icon: Icons.schedule_rounded,
                               value: '${widget.pendingCount}',
                               label: 'Cambios pendientes',
-                              tint: AppColors.amber)),
+                              tint: context.agro.amber)),
                       SizedBox(
                           width: cardWidth,
                           child: _SyncMetric(
@@ -244,7 +324,7 @@ class _SyncScreenState extends State<SyncScreen> {
                                       328)
                                   .toString(),
                               label: 'Registros sincronizados',
-                              tint: AppColors.leaf)),
+                              tint: context.agro.leaf)),
                       SizedBox(
                           width: cardWidth,
                           child: _SyncMetric(
@@ -254,7 +334,7 @@ class _SyncScreenState extends State<SyncScreen> {
                                           4)
                                       .toString(),
                               label: 'Registros solo locales',
-                              tint: AppColors.blue)),
+                              tint: context.agro.blue)),
                     ],
                   );
                 },
@@ -265,9 +345,9 @@ class _SyncScreenState extends State<SyncScreen> {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.agro.paper,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.line)),
+                    border: Border.all(color: context.agro.line)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -323,36 +403,77 @@ class _SyncScreenState extends State<SyncScreen> {
               Container(
                 padding: const EdgeInsets.all(17),
                 decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.agro.paper,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.line)),
+                    border: Border.all(color: context.agro.line)),
                 child: Row(
                   children: [
-                    const Icon(Icons.history_rounded,
-                        color: AppColors.muted, size: 19),
+                    Icon(
+                      widget.estadoRed.ethernetConectado
+                          ? Icons.settings_ethernet
+                          : Icons.router_outlined,
+                      color: widget.estadoRed.ethernetConectado
+                          ? context.agro.forest
+                          : context.agro.muted,
+                      size: 19,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                          const Text('Última sincronización',
+                          Text('Estado de red (Ethernet / Wi-Fi / Datos)',
                               style: TextStyle(
                                   fontSize: 12,
-                                  color: AppColors.ink,
+                                  color: context.agro.ink,
+                                  fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 3),
+                          Text(
+                              widget.estadoRed.ethernetConectado
+                                  ? '${widget.estadoRed.conexion.etiqueta}${widget.estadoRed.redLocal ? " · Solo LAN local" : " · Internet validado"}'
+                                  : '${widget.estadoRed.conexion.etiqueta}${widget.estadoRed.medida ? " · Red medida" : ""}',
+                              style: TextStyle(
+                                  fontSize: 10, color: context.agro.muted)),
+                        ])),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(17),
+                decoration: BoxDecoration(
+                    color: context.agro.paper,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: context.agro.line)),
+                child: Row(
+                  children: [
+                    Icon(Icons.history_rounded,
+                        color: context.agro.muted, size: 19),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Text('Última sincronización',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: context.agro.ink,
                                   fontWeight: FontWeight.w700)),
                           const SizedBox(height: 3),
                           Text(_lastSyncLabel,
-                              style: const TextStyle(
-                                  fontSize: 10, color: AppColors.muted))
+                              style: TextStyle(
+                                  fontSize: 10, color: context.agro.muted))
                         ])),
                   ],
                 ),
               ),
               const SizedBox(height: 13),
-              const Text(
-                  'Nota: esta pantalla modifica estados visuales únicamente. No existe conexión a un servidor ni persistencia de datos.',
+              Text(
+                  conectado
+                      ? 'Los cambios se guardan primero en el dispositivo y se sincronizan al recuperar la conexión.'
+                      : 'Los cambios permanecen en el dispositivo. Inicia sesión para sincronizarlos.',
                   style: TextStyle(
-                      fontSize: 10, color: AppColors.muted, height: 1.5)),
+                      fontSize: 10, color: context.agro.muted, height: 1.5)),
             ],
           ),
         ),
@@ -378,9 +499,9 @@ class _SyncMetric extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.agro.paper,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.line)),
+          border: Border.all(color: context.agro.line)),
       child: Row(
         children: [
           Container(
@@ -396,13 +517,12 @@ class _SyncMetric extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                 Text(value,
-                    style: const TextStyle(
-                        color: AppColors.ink,
+                    style: TextStyle(
+                        color: context.agro.ink,
                         fontSize: 22,
                         fontWeight: FontWeight.w800)),
                 Text(label,
-                    style:
-                        const TextStyle(color: AppColors.muted, fontSize: 10))
+                    style: TextStyle(color: context.agro.muted, fontSize: 10))
               ])),
         ],
       ),
@@ -424,28 +544,28 @@ class _QueueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = pending ? AppColors.amber : AppColors.leaf;
+    final color = pending ? context.agro.amber : context.agro.leaf;
     return Row(
       children: [
         Container(
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-                color: const Color(0xFFF1F4EF),
+                color: context.agro.soft,
                 borderRadius: BorderRadius.circular(10)),
-            child: Icon(icon, color: AppColors.forestSoft, size: 17)),
+            child: Icon(icon, color: context.agro.forestSoft, size: 17)),
         const SizedBox(width: 11),
         Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 12,
-                  color: AppColors.ink,
+                  color: context.agro.ink,
                   fontWeight: FontWeight.w700)),
           const SizedBox(height: 2),
           Text(subtitle,
-              style: const TextStyle(fontSize: 10, color: AppColors.muted))
+              style: TextStyle(fontSize: 10, color: context.agro.muted))
         ])),
         Icon(pending ? Icons.schedule_rounded : Icons.check_circle_rounded,
             color: color, size: 17),

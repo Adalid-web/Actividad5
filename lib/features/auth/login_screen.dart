@@ -1,11 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/appearance.dart';
+import '../../core/widgets/agro_ui_components.dart';
+import '../../core/widgets/dialogo.dart';
+import '../../core/backend/agro_backend.dart';
+import '../../core/widgets/salida_app.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({required this.onSignIn, this.onAcceso, super.key});
+  const LoginScreen(
+      {required this.onSignIn,
+      this.onAcceso,
+      this.urlApi = '',
+      this.onConfigurarApi,
+      super.key});
 
   final Future<void> Function(String correo, String clave)? onAcceso;
+  final String urlApi;
+  final Future<void> Function(String)? onConfigurarApi;
   final void Function({required String name, required String role}) onSignIn;
 
   @override
@@ -17,7 +29,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
-  bool _remember = true;
 
   @override
   void dispose() {
@@ -29,11 +40,133 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _cargando = false;
   String? _error;
 
+  Future<void> _cuenta(bool registrar) async {
+    final backend = AgroBackend.instancia;
+    if (backend == null) {
+      setState(() => _error = 'No pudimos conectar. Inténtalo de nuevo.');
+      return;
+    }
+    final nombre = TextEditingController();
+    final usuario = TextEditingController();
+    final correo = TextEditingController();
+    final clave = TextEditingController();
+    final confirmar = TextEditingController();
+    final formulario = GlobalKey<FormState>();
+    final aceptar = await mostrarDialogoCompleto<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(builder: (context, actualizar) {
+        final puntos = FortalezaClave.puntuacion(clave.text);
+        return AlertDialog(
+          scrollable: true,
+          title: Text(registrar ? 'Crear cuenta' : 'Recuperar cuenta'),
+          content: Form(
+            key: formulario,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (registrar) ...[
+                TextFormField(
+                    controller: nombre,
+                    decoration:
+                        const InputDecoration(labelText: 'Nombre completo'),
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? 'Ingresa tu nombre'
+                        : null),
+                TextFormField(
+                    controller: usuario,
+                    decoration: const InputDecoration(labelText: 'Usuario'),
+                    validator: (v) =>
+                        !RegExp(r'^[a-zA-Z0-9_]{3,30}$').hasMatch(v ?? '')
+                            ? '3–30 letras, cifras o guiones bajos'
+                            : null),
+              ],
+              TextFormField(
+                  controller: correo,
+                  decoration:
+                      const InputDecoration(labelText: 'Correo electrónico'),
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (v) =>
+                      !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v ?? '')
+                          ? 'Ingresa un correo válido'
+                          : null),
+              if (registrar) ...[
+                TextFormField(
+                    controller: clave,
+                    obscureText: true,
+                    maxLength: 72,
+                    decoration: const InputDecoration(labelText: 'Contraseña'),
+                    onChanged: (_) => actualizar(() {}),
+                    validator: (v) => FortalezaClave.valida(v ?? '')
+                        ? null
+                        : 'Usa 12–72 caracteres y como máximo 72 bytes'),
+                LinearProgressIndicator(value: puntos / 4),
+                Text(
+                    'Fortaleza: $puntos de 4. Usa 12–72 caracteres, mezcla letras, números y símbolos.'),
+                TextFormField(
+                    controller: confirmar,
+                    obscureText: true,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    decoration: const InputDecoration(
+                        labelText: 'Confirmar contraseña'),
+                    validator: (v) => v == clave.text
+                        ? null
+                        : 'Las contraseñas no coinciden'),
+              ],
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar')),
+            FilledButton(
+                onPressed: () {
+                  if (formulario.currentState!.validate()) {
+                    Navigator.pop(context, true);
+                  }
+                },
+                child: const Text('Continuar')),
+          ],
+        );
+      }),
+    );
+    try {
+      if (aceptar == true && mounted) {
+        setState(() => _cargando = true);
+        try {
+          if (registrar) {
+            await backend.registrar(nombre.text.trim(), usuario.text.trim(),
+                correo.text.trim(), clave.text);
+          } else {
+            try {
+              await backend.recuperar(correo.text.trim());
+            } catch (_) {}
+          }
+          if (mounted) {
+            setState(() => _error =
+                'Si corresponde, recibirás instrucciones en tu correo.');
+          }
+        } catch (_) {
+          if (mounted) {
+            setState(() => _error =
+                'No pudimos completar la solicitud. Inténtalo de nuevo.');
+          }
+        } finally {
+          if (mounted) setState(() => _cargando = false);
+        }
+      }
+    } finally {
+      nombre.dispose();
+      usuario.dispose();
+      correo.dispose();
+      clave.dispose();
+      confirmar.dispose();
+    }
+  }
+
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final acceso = widget.onAcceso;
     if (acceso == null) {
-      widget.onSignIn(name: 'María Fernanda', role: 'Administradora');
+      setState(
+          () => _error = 'No pudimos conectar. Puedes usar la cuenta local.');
       return;
     }
     setState(() {
@@ -42,8 +175,12 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       await acceso(_emailController.text.trim(), _passwordController.text);
+      if (mounted) _passwordController.clear();
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() => _error =
+            'No pudimos iniciar sesión. Verifica tus credenciales o vuelve a intentarlo más tarde.');
+      }
     } finally {
       if (mounted) setState(() => _cargando = false);
     }
@@ -51,7 +188,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return SalidaApp(child: Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 850;
@@ -77,11 +214,12 @@ class _LoginScreenState extends State<LoginScreen> {
           );
         },
       ),
-    );
+    ));
   }
 
   Widget _buildForm(BuildContext context) {
-    return Form(
+    return AutofillGroup(
+        child: Form(
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,63 +230,65 @@ class _LoginScreenState extends State<LoginScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: AppColors.forest,
+                  color: AppColors.constructBg,
                   borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                      color: AppColors.signal.withValues(alpha: 0.45)),
                 ),
                 child: const Icon(Icons.eco_rounded,
-                    color: Colors.white, size: 25),
+                    color: AppColors.lime, size: 24),
               ),
               const SizedBox(width: 11),
-              const Column(
+              Expanded(
+                  child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('AgroSmart AI',
                       style: TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.forest)),
-                  Text('GESTIÓN AGRÍCOLA INTELIGENTE',
+                          color: context.agro.forest)),
+                  Text('GESTIÓN AGRÍCOLA',
                       style: TextStyle(
                           fontSize: 8,
                           letterSpacing: 1.1,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.muted)),
+                          color: context.agro.muted)),
                 ],
-              ),
+              )),
+              const AppearanceMenu(),
             ],
           ),
-          const SizedBox(height: 54),
-          Text('Bienvenida de nuevo',
+          const SizedBox(height: 32),
+          Text('Inicia sesión',
               style: Theme.of(context).textTheme.headlineLarge),
           const SizedBox(height: 9),
           Text(
-            'Gestiona tu producción, organiza el trabajo en campo y mantén tus datos disponibles, incluso sin conexión.',
+            'Accede a tus parcelas, actividades e inventario.',
             style: Theme.of(context)
                 .textTheme
                 .bodyLarge
-                ?.copyWith(color: AppColors.muted),
+                ?.copyWith(color: context.agro.muted),
           ),
           const SizedBox(height: 32),
           if (_error != null)
-            Text(_error!, style: const TextStyle(color: AppColors.red)),
-          const Text('Correo electrónico',
+            Text(_error!, style: TextStyle(color: context.agro.red)),
+          const Text('Usuario o correo',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
           const SizedBox(height: 8),
           TextFormField(
             controller: _emailController,
-            keyboardType: TextInputType.emailAddress,
+            keyboardType: TextInputType.text,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: const [AutofillHints.username],
             decoration: const InputDecoration(
-              hintText: 'nombre@ejemplo.com',
+              hintText: 'Usuario o correo',
               prefixIcon: Icon(Icons.mail_outline_rounded, size: 19),
             ),
-            validator: (value) {
-              if (value == null ||
-                  !value.contains('@') ||
-                  !value.contains('.')) {
-                return 'Ingresa un correo válido';
-              }
-              return null;
-            },
+            validator: (value) => value == null || value.trim().isEmpty
+                ? 'Ingresa tu usuario o correo'
+                : null,
           ),
           const SizedBox(height: 18),
           const Text('Contraseña',
@@ -157,7 +297,12 @@ class _LoginScreenState extends State<LoginScreen> {
           TextFormField(
             controller: _passwordController,
             obscureText: _obscurePassword,
+            autocorrect: false,
+            enableSuggestions: false,
+            maxLength: 72,
+            autofillHints: const [AutofillHints.password],
             decoration: InputDecoration(
+              counterText: '',
               hintText: 'Ingresa tu contraseña',
               prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
               suffixIcon: IconButton(
@@ -173,32 +318,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     size: 19),
               ),
             ),
-            validator: (value) => (value == null || value.length < 4)
-                ? 'Ingresa al menos 4 caracteres'
+            validator: (value) => (value == null || value.isEmpty)
+                ? 'Ingresa tu contraseña'
                 : null,
           ),
-          const SizedBox(height: 12),
-          if (widget.onAcceso == null)
-            Row(
-              children: [
-                SizedBox(
-                  height: 28,
-                  child: Checkbox(
-                    value: _remember,
-                    activeColor: AppColors.forest,
-                    onChanged: (value) =>
-                        setState(() => _remember = value ?? false),
-                  ),
-                ),
-                const Expanded(
-                  child: Text(
-                    'Mantener sesión en este dispositivo',
-                    style: TextStyle(fontSize: 12, color: AppColors.muted),
-                  ),
-                ),
-              ],
-            ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
@@ -218,31 +342,40 @@ class _LoginScreenState extends State<LoginScreen> {
               child: const Text('Explorar demostración'),
             ),
           ),
-          const SizedBox(height: 25),
-          Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEEF3E9),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: const Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.wifi_off_rounded,
-                    color: AppColors.forestSoft, size: 18),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Modo demostración: los datos son ficticios y las acciones se simulan localmente. No se conecta a ningún servicio.',
-                    style: TextStyle(
-                        fontSize: 11,
-                        height: 1.45,
-                        color: AppColors.forestSoft),
+          Wrap(alignment: WrapAlignment.spaceBetween, runSpacing: 4, children: [
+            TextButton(
+                onPressed: _cargando ? null : () => _cuenta(true),
+                child: const Text('Crear cuenta')),
+            TextButton(
+                onPressed: _cargando ? null : () => _cuenta(false),
+                child: const Text('Recuperar acceso')),
+          ]),
+          const SizedBox(height: 16),
+          if (widget.onAcceso == null)
+            Container(
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: context.agro.soft,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.wifi_off_rounded,
+                      color: context.agro.forestSoft, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'La cuenta local guarda los cambios en este dispositivo. Accede a tu organización cuando haya conexión.',
+                      style: TextStyle(
+                          fontSize: 11,
+                          height: 1.45,
+                          color: context.agro.forestSoft),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
           const SizedBox(height: 28),
           Center(
             child: Text('AgroSmart AI · Tarija, Bolivia · v0.1.0',
@@ -250,7 +383,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -263,8 +396,9 @@ class _LoginIllustration extends StatelessWidget {
       margin: const EdgeInsets.all(16),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppColors.forest,
+        color: AppColors.constructBg,
         borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: AppColors.signal.withValues(alpha: 0.22)),
       ),
       child: Stack(
         children: [
@@ -272,12 +406,12 @@ class _LoginIllustration extends StatelessWidget {
               right: -70,
               top: -60,
               child: _Orb(
-                  size: 300, color: Colors.white.withValues(alpha: 0.045))),
+                  size: 320, color: AppColors.lime.withValues(alpha: 0.14))),
           Positioned(
               left: -90,
               bottom: -100,
               child: _Orb(
-                  size: 340, color: AppColors.leaf.withValues(alpha: 0.2))),
+                  size: 360, color: AppColors.signal.withValues(alpha: 0.16))),
           Padding(
             padding: const EdgeInsets.all(52),
             child: Column(
@@ -285,14 +419,19 @@ class _LoginIllustration extends StatelessWidget {
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.eco_rounded, color: AppColors.lime, size: 28),
-                    SizedBox(width: 10),
+                    KortexBotAvatar(size: 40),
+                    SizedBox(width: 12),
                     Text('AGROSMART AI',
                         style: TextStyle(
                             color: Colors.white,
                             letterSpacing: 2,
                             fontSize: 13,
                             fontWeight: FontWeight.w800)),
+                    Spacer(),
+                    HudTelemetryChip(
+                      label: 'NEXUS 4.0',
+                      color: AppColors.lime,
+                    ),
                   ],
                 ),
                 const Spacer(),

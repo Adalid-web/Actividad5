@@ -5,8 +5,9 @@ import 'package:drift/native.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'schema.dart';
+import 'schema_integridad.dart';
 
-const localSchemaVersion = 2;
+const localSchemaVersion = 3;
 
 const tablasConBaja = [
   'productores',
@@ -54,13 +55,17 @@ final class AgroDatabase extends GeneratedDatabase {
               await customStatement(statement);
             }
             await _agregarBajas();
+            await _agregarIntegridad();
           });
         },
         onUpgrade: (_, from, to) async {
-          if (from != 1 || to != 2) {
+          if (from < 1 || from >= to || to != localSchemaVersion) {
             throw StateError('Migración local no definida: $from -> $to');
           }
-          await transaction(_agregarBajas);
+          await transaction(() async {
+            if (from < 2) await _agregarBajas();
+            if (from < 3) await _agregarIntegridad();
+          });
         },
         beforeOpen: (_) async {
           final result = await customSelect('PRAGMA foreign_keys').getSingle();
@@ -69,6 +74,12 @@ final class AgroDatabase extends GeneratedDatabase {
           }
         },
       );
+
+  Future<void> _agregarIntegridad() async {
+    for (final statement in integridadStatements) {
+      await customStatement(statement);
+    }
+  }
 
   Future<void> _agregarBajas() async {
     for (final tabla in tablasConBaja) {

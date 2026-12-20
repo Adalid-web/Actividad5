@@ -5,6 +5,9 @@ import 'database_ids.dart';
 import 'dto_mapper.dart';
 import 'sync_dao.dart';
 
+typedef ProgresoSincronizacion = void Function(
+    int completados, int total, String fase);
+
 typedef SolicitudRemota = Future<Object?> Function(String metodo, String ruta,
     [Object? cuerpo]);
 
@@ -31,19 +34,27 @@ final class SincronizacionRemota {
     'insumosActividad': 'insumos_actividad',
   };
 
-  Future<void> sincronizar() =>
-      _ejecucion ??= _sincronizar().whenComplete(() => _ejecucion = null);
+  Future<void> sincronizar({ProgresoSincronizacion? onProgress}) =>
+      _ejecucion ??=
+          _sincronizar(onProgress).whenComplete(() => _ejecucion = null);
 
-  Future<void> _sincronizar() async {
+  Future<void> _sincronizar(ProgresoSincronizacion? onProgress) async {
+    onProgress?.call(0, 0, 'Consultando servidor');
     final punto = await _dao.checkpoint(organizacionId, clienteId);
     var cursor = punto == null
         ? await _inicializar()
         : int.parse(punto['cursor']! as String);
 
-    for (final fila in await _dao.pending(organizacionId)) {
+    final pendientes = await _dao.pending(organizacionId);
+    var completados = 0;
+    onProgress?.call(0, pendientes.length, 'Enviando cambios');
+    for (final fila in pendientes) {
       final entidad = fila['entidad']! as String;
       final id = fila['entidad_id']! as String;
-      if (await _operacionLocal(entidad, id, 'conflicto') != null) continue;
+      if (await _operacionLocal(entidad, id, 'conflicto') != null) {
+        onProgress?.call(++completados, pendientes.length, 'Revisando cambios');
+        continue;
+      }
       final operacionId = fila['id_operacion']! as String;
       await SyncRepository(_dao).registrarIntento(
           organizationId: organizacionId, operationId: operacionId);
@@ -69,8 +80,10 @@ final class SincronizacionRemota {
         default:
           throw const FormatException('Estado de sincronización desconocido.');
       }
+      onProgress?.call(++completados, pendientes.length, 'Enviando cambios');
     }
 
+    onProgress?.call(completados, pendientes.length, 'Descargando cambios');
     while (true) {
       final ruta = Uri(path: '/sincronizacion/pull', queryParameters: {
         'clienteId': clienteId,

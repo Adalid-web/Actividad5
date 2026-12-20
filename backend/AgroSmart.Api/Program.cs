@@ -89,8 +89,20 @@ servicios.AddOpenApi(opciones =>
     });
 });
 var app = builder.Build();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
 app.Use(async (ctx, siguiente) =>
 {
+    var headers = ctx.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["X-Frame-Options"] = "DENY";
+    headers["Referrer-Policy"] = "no-referrer";
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    headers["Cache-Control"] = "no-store";
+    if (!ctx.Request.Path.StartsWithSegments("/swagger"))
+        headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
     try { await siguiente(); }
     catch (ErrorApi e)
     {
@@ -109,6 +121,11 @@ app.Use(async (ctx, siguiente) =>
         ctx.Response.StatusCode = 409;
         await ctx.Response.WriteAsJsonAsync(new { codigo = "restriccion_de_datos" });
     }
+    catch (Exception) when (!ctx.Response.HasStarted)
+    {
+        ctx.Response.StatusCode = 500;
+        await ctx.Response.WriteAsJsonAsync(new { codigo = "error_interno", mensaje = "No se pudo procesar la solicitud." });
+    }
 });
 app.UseAuthentication();
 app.UseRateLimiter();
@@ -116,7 +133,9 @@ app.UseAuthorization();
 app.MapOpenApi();
 if (app.Configuration.GetValue<bool>("Laboratorio:Swagger"))
     app.UseSwaggerUI(opciones => opciones.SwaggerEndpoint("/openapi/v1.json", "AgroSmart API"));
-app.MapPost("/api/acceso", Acceso.IniciarAsync).RequireRateLimiting("acceso");
+app.MapPost("/api/acceso", Acceso.IniciarAsync)
+    .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(4096))
+    .RequireRateLimiting("acceso");
 var api = app.MapGroup("/api/organizaciones/{organizacionId:guid}").RequireAuthorization();
 var fichas = api.MapGroup("/fichas-productor")
     .RequireAuthorization("sincronizacion.usar", "productores.leer");
@@ -217,8 +236,10 @@ api.MapPost("/ia/diagnostico-imagen", (DiagnosticoSimuladoDto dto) =>
     new DiagnosticoSimuladoRespuestaDto("simulado", $"Muestra de {dto.Cultivo}: {dto.CategoriaSintomas}. Revisar con un técnico.",
         "demostracion", false, Guid.NewGuid().ToString())).RequireAuthorization("diagnosticos.simular");
 api.MapPost("/ia/analizar", ([Microsoft.AspNetCore.Mvc.FromForm] string consulta,
-    [Microsoft.AspNetCore.Mvc.FromForm] IFormFile? imagen, AsistenteIa asistente, CancellationToken ct) =>
-    asistente.AnalizarAsync(consulta, imagen, ct))
+    [Microsoft.AspNetCore.Mvc.FromForm] IFormFile? imagen,
+    [Microsoft.AspNetCore.Mvc.FromForm] string? analisisLocal,
+    AsistenteIa asistente, CancellationToken ct) =>
+    asistente.AnalizarAsync(consulta, imagen, ct, analisisLocal))
     .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(AsistenteIa.LimiteImagen + 65536))
     .DisableAntiforgery().RequireAuthorization("diagnosticos.simular").RequireRateLimiting("ia");
 app.Run();

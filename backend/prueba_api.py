@@ -1,5 +1,6 @@
 """Prueba de integración con PostgreSQL aislado. Requiere Python 3, .NET 10 y PG_BIN."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -208,7 +209,14 @@ with tempfile.TemporaryDirectory(prefix="agro-prueba-") as tmp:
     ctl=[binarios/"pg_ctl","-D",datos_pg,"-w"]
     sp.run(ctl+["-l",Path(tmp)/"postgres.log","-o",f"-h 127.0.0.1 -p {pg}","start"],check=True)
     try:
-        for modo in ["--migrar","--migrar","--crear-admin"]:
+        def migrar():
+            sp.run([dotnet, dll, "--migrar"], cwd=raiz, env=env, check=True, timeout=90)
+
+        with ThreadPoolExecutor(max_workers=2) as grupo:
+            tareas = [grupo.submit(migrar) for _ in range(2)]
+            for tarea in tareas:
+                tarea.result()
+        for modo in ["--migrar","--crear-admin"]:
             sp.run([dotnet,dll,modo],cwd=raiz,env=env,check=True)
         url="http://127.0.0.1:"+str(puerto())
         with ThreadingHTTPServer(("127.0.0.1", 0), ProveedorIa) as proveedor:

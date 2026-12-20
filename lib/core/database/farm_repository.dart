@@ -34,6 +34,87 @@ final class FarmDao {
         },
       );
 
+  Future<void> eliminarProductor({
+    required String organizationId,
+    required String id,
+    required int expectedVersion,
+    String? usuarioId,
+  }) =>
+      eliminarRegistro(
+          entidad: 'productores',
+          organizationId: organizationId,
+          id: id,
+          expectedVersion: expectedVersion,
+          usuarioId: usuarioId);
+
+  Future<void> eliminarRegistro({
+    required String entidad,
+    required String organizationId,
+    required String id,
+    required int expectedVersion,
+    String? usuarioId,
+  }) async {
+    final tabla = _tableFor(entidad);
+    const dependencias = <String, Map<String, String>>{
+      'productores': {'parcelas': 'productor_id'},
+      'parcelas': {
+        'lotes_cultivo': 'parcela_id',
+        'actividades_agricolas': 'parcela_id'
+      },
+      'lotes_cultivo': {'actividades_agricolas': 'lote_cultivo_id'},
+      'insumos_agricolas': {
+        'insumos_actividad': 'insumo_id',
+        'movimientos_inventario': 'insumo_id'
+      },
+      'actividades_agricolas': {'insumos_actividad': 'actividad_id'},
+    };
+    final ahora = utcNowIso();
+    await database.transaction(() async {
+      final fila = await database.customSelect(
+        'SELECT version FROM $tabla WHERE organizacion_id=? AND id=? AND eliminado=0',
+        variables: [Variable(organizationId), Variable(id)],
+      ).getSingleOrNull();
+      if (fila == null || fila.read<int>('version') != expectedVersion) {
+        throw StateError('El registro cambió; vuelve a cargarlo.');
+      }
+      for (final dependencia in (dependencias[tabla] ?? {}).entries) {
+        final filtro = dependencia.key == 'movimientos_inventario'
+            ? ''
+            : 'AND eliminado=0';
+        final hijo = await database.customSelect(
+          'SELECT id FROM ${dependencia.key} WHERE organizacion_id=? AND ${dependencia.value}=? $filtro LIMIT 1',
+          variables: [Variable(organizationId), Variable(id)],
+        ).getSingleOrNull();
+        if (hijo != null) {
+          throw StateError('El registro tiene dependencias activas.');
+        }
+      }
+      await database.customStatement(
+        "UPDATE $tabla SET eliminado=1, estado_sincronizacion='pendiente', fecha_actualizacion=?, version=version+1 WHERE organizacion_id=? AND id=? AND version=?",
+        [ahora, organizationId, id, expectedVersion],
+      );
+      await _sync.enqueue(
+        organizationId: organizationId,
+        entity: entidad,
+        entityId: id,
+        operation: 'eliminar',
+        entityVersion: expectedVersion + 1,
+        payload: {},
+        updatedAt: ahora,
+      );
+      await appendLocalAudit(
+        database,
+        organizationId: organizationId,
+        userId: usuarioId,
+        eventType: 'registro_eliminado_local',
+        entity: entidad,
+        entityId: id,
+        details: {'entidadId': id, 'version': expectedVersion + 1},
+        updatedAt: ahora,
+      );
+    });
+  }
+
   Future<String> guardarParcela({
     required String organizationId,
     required String productorId,
@@ -193,7 +274,8 @@ final class FarmDao {
       if (!isCreate &&
           (expectedVersion == null ||
               expectedVersion != matches.single.read<int>('version'))) {
-        throw StateError('La versión local cambió; vuelve a cargar el registro');
+        throw StateError(
+            'La versión local cambió; vuelve a cargar el registro');
       }
       final columns = fields.keys.toList(growable: false);
       if (isCreate) {
@@ -257,7 +339,8 @@ final class FarmDao {
         database,
         organizationId: organizationId,
         userId: userId,
-        eventType: isCreate ? 'registro_creado_local' : 'registro_actualizado_local',
+        eventType:
+            isCreate ? 'registro_creado_local' : 'registro_actualizado_local',
         entity: entity,
         entityId: recordId,
         details: {'entidadId': recordId, 'version': saved.read<int>('version')},
@@ -277,7 +360,8 @@ final class FarmDao {
       'insumos_actividad',
     };
     if (!tables.contains(entity)) {
-      throw ArgumentError.value(entity, 'entity', 'Entidad fuera de allow-list');
+      throw ArgumentError.value(
+          entity, 'entity', 'Entidad fuera de allow-list');
     }
     return entity;
   }
