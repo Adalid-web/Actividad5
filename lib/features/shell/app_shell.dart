@@ -89,8 +89,7 @@ class _AppShellState extends State<AppShell> {
       if (!_servidorConfigurado || !conexion.disponible) return;
       final transcurrido = _ultimoIntento == null ||
           DateTime.now().difference(_ultimoIntento!) >=
-              Duration(
-                  seconds: (15 * (1 << _fallosConsecutivos)).clamp(30, 300));
+              Duration(seconds: (5 * (1 << _fallosConsecutivos)).clamp(5, 120));
       if (!anterior.disponible || transcurrido) {
         unawaited(_sincronizarAutomaticamente());
       }
@@ -206,6 +205,7 @@ class _AppShellState extends State<AppShell> {
           indice: index,
           module: widget.datos?.modulos[index] ?? MockData.modules[index]!,
           onItemAdded: _registroGuardado,
+          onRecargar: _servidorConfigurado ? _sincronizar : null,
           syncRevision: _syncRevision,
         ),
       TeamScreen(
@@ -269,8 +269,18 @@ class _AppShellState extends State<AppShell> {
       child: Scaffold(
         appBar: AppBar(
           titleSpacing: desktop ? 24 : 0,
-          title: Text(_titles[_selectedIndex],
-              maxLines: 1, overflow: TextOverflow.ellipsis),
+          title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(_titles[_selectedIndex],
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (widget.equipoRemoto)
+                  Text(widget.organizationName,
+                      style: Theme.of(context).textTheme.labelSmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis)
+              ]),
           actions: [
             const AppearanceMenu(),
             _ConnectivityAction(

@@ -459,9 +459,18 @@ class _AgroSmartAppState extends State<AgroSmartApp> {
           cliente,
           (metodo, ruta, [cuerpo]) =>
               backend.sincronizar(org, metodo, ruta, cuerpo));
-      if (await SyncDao(base).checkpoint(org, cliente) == null) {
-        if (offline) throw StateError('Datos locales no disponibles');
-        await sync.sincronizar();
+      final tieneCache = await SyncDao(base).checkpoint(org, cliente) != null;
+      if (offline && !tieneCache) {
+        throw StateError('Datos locales no disponibles');
+      }
+      if (!offline) {
+        try {
+          await sync.sincronizar(reconciliar: true);
+        } catch (_) {
+          if (!tieneCache) rethrow;
+          // Permite abrir la copia existente si una solicitud falla. El monitor
+          // de conexión reanuda la sincronización sin perder los cambios.
+        }
       }
       final origen = privilegio ? widget.datos : null;
       final traslado =

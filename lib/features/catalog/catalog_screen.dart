@@ -18,6 +18,7 @@ class CatalogScreen extends StatefulWidget {
       required this.onItemAdded,
       required this.syncRevision,
       this.onVolverInicio,
+      this.onRecargar,
       super.key});
 
   final DatosLocales? datos;
@@ -26,6 +27,7 @@ class CatalogScreen extends StatefulWidget {
   final VoidCallback onItemAdded;
   final int syncRevision;
   final VoidCallback? onVolverInicio;
+  final Future<void> Function()? onRecargar;
 
   @override
   CatalogScreenState createState() => CatalogScreenState();
@@ -89,7 +91,10 @@ class CatalogScreenState extends State<CatalogScreen> {
 
   List<CatalogItem> get _visibleItems {
     final query = _searchController.text.trim().toLowerCase();
-    return _items.where((item) {
+    final origen = _filter == 'Dados de baja'
+        ? widget.datos?.archivados[widget.indice] ?? <CatalogItem>[]
+        : _items;
+    return origen.where((item) {
       final matchesQuery = query.isEmpty ||
           '${item.title} ${item.subtitle} ${item.detail} ${item.tag}'
               .toLowerCase()
@@ -344,7 +349,23 @@ class CatalogScreenState extends State<CatalogScreen> {
                             label: Text(widget.module.addLabel),
                           ),
               ),
-              if (widget.indice == 1) ...[
+              if (widget.onRecargar != null) ...[
+                TextButton.icon(
+                    onPressed: () async {
+                      try {
+                        await widget.onRecargar!();
+                      } catch (_) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                              content: Text(
+                                  'No se pudo completar la sincronización. Los datos locales se conservan.')));
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Actualizar registros del equipo')),
+              ],
+              if (widget.indice == 1 && widget.datos?.rolesRemotos == null) ...[
                 const SizedBox(height: 12),
                 TextButton.icon(
                   onPressed: () async {
@@ -398,6 +419,16 @@ class CatalogScreenState extends State<CatalogScreen> {
                               selected: _filter == 'Todos',
                               onTap: () => setState(() => _filter = 'Todos')),
                           const SizedBox(width: 7),
+                          if (widget.datos?.puedeConsultarArchivados == true &&
+                              widget.indice <= 5) ...[
+                            _FilterChip(
+                                label:
+                                    'Dados de baja (${widget.datos?.archivados[widget.indice]?.length ?? 0})',
+                                selected: _filter == 'Dados de baja',
+                                onTap: () =>
+                                    setState(() => _filter = 'Dados de baja')),
+                            const SizedBox(width: 7),
+                          ],
                           _FilterChip(
                               label: 'Pendientes',
                               selected: _filter == 'Pendientes',
@@ -447,7 +478,8 @@ class CatalogScreenState extends State<CatalogScreen> {
                       padding: const EdgeInsets.only(bottom: 10),
                       child: _CatalogCard(
                           item: item,
-                          editar: widget.indice >= 1 &&
+                          editar: _filter != 'Dados de baja' &&
+                                  widget.indice >= 1 &&
                                   widget.indice <= 5 &&
                                   widget.datos?.puedeGestionarCatalogo(
                                           widget.indice,
@@ -456,7 +488,8 @@ class CatalogScreenState extends State<CatalogScreen> {
                                   item.id != null
                               ? () => _addItem(item)
                               : null,
-                          eliminar: widget.indice >= 1 &&
+                          eliminar: _filter != 'Dados de baja' &&
+                                  widget.indice >= 1 &&
                                   widget.indice <= 5 &&
                                   widget.datos?.puedeGestionarCatalogo(
                                           widget.indice,

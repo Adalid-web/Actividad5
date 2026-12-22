@@ -32,3 +32,9 @@ La app actual no contiene un módulo financiero. Cualquier futura tabla financie
 ## Pruebas
 
 `database/supabase/tests/team_rbac_regresion.sql` y `sync_rbac_regresion.sql` crean fixtures dentro de transacciones que terminan en rollback. Cubren alta pública, código de invitación y correo, reuso/caducidad, escalada y transferencia, propietario único, RLS y datos propios del productor. Los tests no envían emails ni modifican cuentas reales.
+
+## Lectura compartida e historial
+
+El propietario y el administrador reciben el mismo catálogo de la organización seleccionada, con independencia del usuario que ejecutó cada operación. El listado de catálogos está separado en registros activos y el filtro **Dados de baja**, que conserva el historial sin contabilizarlo como activo ni habilitar edición. Al iniciar sesión con red se reconcilia el catálogo completo; los cambios incrementales se consultan aproximadamente cada cinco segundos mientras la app está conectada. Una operación local rechazada permanece en la cola, pero no impide descargar los cambios de los demás integrantes. La organización activa se muestra en el encabezado de la aplicación.
+
+`database/supabase/tests/equipo_compartido_regresion.sql` comprueba las altas de seis tipos de recursos realizadas por administrador y su visibilidad por propietario, y el rechazo de accesos a otra organización.

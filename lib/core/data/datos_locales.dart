@@ -33,6 +33,10 @@ class DatosLocales {
     'usuarios',
   ];
   final modulos = <int, CatalogModule>{};
+  final archivados = <int, List<CatalogItem>>{};
+  bool get puedeConsultarArchivados =>
+      rolesRemotos == null ||
+      rolesRemotos!.any((r) => r == 'propietario' || r == 'administrador');
   final opciones = <int, Map<String, String>>{};
   final alertas =
       <({String nombre, double saldo, double minimo, String unidad})>[];
@@ -103,11 +107,13 @@ class DatosLocales {
         u.read<String>('id'): u.read<String>('abreviatura')
     };
     alertas.clear();
+    archivados.clear();
     for (var i = 1; i <= 7; i++) {
       final plantilla = MockData.modules[i]!;
       final filas = await consultar(
-          'SELECT * FROM ${tablas[i]} WHERE organizacion_id=? ${i <= 5 ? 'AND eliminado=0' : ''} ORDER BY fecha_actualizacion DESC');
+          'SELECT * FROM ${tablas[i]} WHERE organizacion_id=? ${i <= 5 && !puedeConsultarArchivados ? 'AND eliminado=0' : ''} ORDER BY fecha_actualizacion DESC');
       final items = <CatalogItem>[];
+      final bajas = <CatalogItem>[];
       final revertidos = i == 6
           ? filas.map((f) => f.data['movimiento_revertido_id']).toSet()
           : const <Object?>{};
@@ -115,6 +121,7 @@ class DatosLocales {
       for (final fila in filas) {
         final d = fila.data;
         final id = fila.read<String>('id');
+        final baja = i <= 5 && d['eliminado'] == 1;
         String texto(String campo) => d[campo]?.toString() ?? '';
         String relacionado(int tabla, String campo) =>
             opciones[tabla]?[texto(campo)] ?? '';
@@ -161,7 +168,7 @@ class DatosLocales {
           final saldo = await InventoryDao(db).saldo(idOrganizacion, id);
           final minimo = fila.read<double>('stock_minimo');
           info = 'Saldo: $saldo $detalle · Mínimo: $minimo';
-          if (saldo <= minimo) {
+          if (!baja && saldo <= minimo) {
             alertas.add((
               nombre: titulo,
               saldo: saldo,
@@ -170,15 +177,15 @@ class DatosLocales {
             ));
           }
         }
-        opciones[i]![id] = titulo;
-        items.add(CatalogItem(
+        if (!baja) opciones[i]![id] = titulo;
+        (baja ? bajas : items).add(CatalogItem(
             id: id,
             version: d['version'] as int?,
             campos: Map.unmodifiable(d),
             title: titulo,
             subtitle: sub,
             detail: info,
-            tag: plantilla.title,
+            tag: baja ? 'Dado de baja' : plantilla.title,
             icon: plantilla.icon,
             state: switch (d['estado_sincronizacion']) {
               'sincronizado' => SyncState.synced,
@@ -195,6 +202,7 @@ class DatosLocales {
           }
         }
       }
+      if (bajas.isNotEmpty) archivados[i] = bajas;
       modulos[i] = CatalogModule(
           title: plantilla.title,
           description: plantilla.description,

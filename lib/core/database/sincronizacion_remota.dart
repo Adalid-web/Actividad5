@@ -34,55 +34,69 @@ final class SincronizacionRemota {
     'insumosActividad': 'insumos_actividad',
   };
 
-  Future<void> sincronizar({ProgresoSincronizacion? onProgress}) =>
-      _ejecucion ??=
-          _sincronizar(onProgress).whenComplete(() => _ejecucion = null);
+  Future<void> sincronizar(
+          {ProgresoSincronizacion? onProgress, bool reconciliar = false}) =>
+      _ejecucion ??= _sincronizar(onProgress, reconciliar)
+          .whenComplete(() => _ejecucion = null);
 
-  Future<void> _sincronizar(ProgresoSincronizacion? onProgress) async {
+  Future<void> _sincronizar(
+      ProgresoSincronizacion? onProgress, bool reconciliar) async {
     onProgress?.call(0, 0, 'Consultando servidor');
     final punto = await _dao.checkpoint(organizacionId, clienteId);
-    var cursor = punto == null
+    var cursor = punto == null || reconciliar
         ? await _inicializar()
         : int.parse(punto['cursor']! as String);
 
     final pendientes = await _dao.pending(organizacionId);
     var completados = 0;
     onProgress?.call(0, pendientes.length, 'Enviando cambios');
-    for (final fila in pendientes) {
-      final entidad = fila['entidad']! as String;
-      final id = fila['entidad_id']! as String;
-      if (await _operacionLocal(entidad, id, 'conflicto') != null) {
-        onProgress?.call(++completados, pendientes.length, 'Revisando cambios');
-        continue;
+    Object? errorEnvio;
+    StackTrace? trazaEnvio;
+    try {
+      for (final fila in pendientes) {
+        final entidad = fila['entidad']! as String;
+        final id = fila['entidad_id']! as String;
+        if (await _operacionLocal(entidad, id, 'conflicto') != null) {
+          onProgress?.call(
+              ++completados, pendientes.length, 'Revisando cambios');
+          continue;
+        }
+        final operacionId = fila['id_operacion']! as String;
+        await SyncRepository(_dao).registrarIntento(
+            organizationId: organizacionId, operationId: operacionId);
+        final respuesta =
+            _lista(await solicitar('POST', '/sincronizacion/push', {
+          'clienteId': clienteId,
+          'operaciones': [ApiDtoMapper.syncOperation(fila)],
+        }));
+        final recibo = _mapa(respuesta.single['recibo']);
+        if (recibo['idOperacion'] != operacionId || recibo['entidadId'] != id) {
+          throw const FormatException('La API devolvió un recibo inesperado.');
+        }
+        switch (recibo['estado']) {
+          case 'aplicada':
+            await SyncRepository(_dao).marcarSincronizada(
+                organizationId: organizacionId, operationId: operacionId);
+          case 'conflicto':
+            final conflicto = _mapa(recibo['conflicto']);
+            await _dao.recordLocalConflict(
+                organizationId: organizacionId,
+                operationId: operacionId,
+                serverVersion: recibo['versionServidor']! as int,
+                serverPayload: _mapa(conflicto['payloadServidor']));
+          default:
+            throw const FormatException(
+                'Estado de sincronización desconocido.');
+        }
+        onProgress?.call(++completados, pendientes.length, 'Enviando cambios');
       }
-      final operacionId = fila['id_operacion']! as String;
-      await SyncRepository(_dao).registrarIntento(
-          organizationId: organizacionId, operationId: operacionId);
-      final respuesta = _lista(await solicitar('POST', '/sincronizacion/push', {
-        'clienteId': clienteId,
-        'operaciones': [ApiDtoMapper.syncOperation(fila)],
-      }));
-      final recibo = _mapa(respuesta.single['recibo']);
-      if (recibo['idOperacion'] != operacionId || recibo['entidadId'] != id) {
-        throw const FormatException('La API devolvió un recibo inesperado.');
-      }
-      switch (recibo['estado']) {
-        case 'aplicada':
-          await SyncRepository(_dao).marcarSincronizada(
-              organizationId: organizacionId, operationId: operacionId);
-        case 'conflicto':
-          final conflicto = _mapa(recibo['conflicto']);
-          await _dao.recordLocalConflict(
-              organizationId: organizacionId,
-              operationId: operacionId,
-              serverVersion: recibo['versionServidor']! as int,
-              serverPayload: _mapa(conflicto['payloadServidor']));
-        default:
-          throw const FormatException('Estado de sincronización desconocido.');
-      }
-      onProgress?.call(++completados, pendientes.length, 'Enviando cambios');
+    } catch (error, stack) {
+      errorEnvio = error;
+      trazaEnvio = stack;
     }
 
+    // Un envío rechazado no debe ocultar las operaciones del equipo. El
+    // pendiente permanece intacto y se vuelve a intentar en otro ciclo.
     onProgress?.call(completados, pendientes.length, 'Descargando cambios');
     while (true) {
       final ruta = Uri(path: '/sincronizacion/pull', queryParameters: {
@@ -91,7 +105,7 @@ final class SincronizacionRemota {
         'limite': '100',
       });
       final cambios = _lista(await solicitar('GET', ruta.toString()));
-      if (cambios.isEmpty) return;
+      if (cambios.isEmpty) break;
       await _actualizarReferencias(cambios);
       final cursorFinal = await db.transaction(() async {
         var siguiente = cursor;
@@ -117,6 +131,9 @@ final class SincronizacionRemota {
         return siguiente;
       });
       cursor = cursorFinal;
+    }
+    if (errorEnvio != null) {
+      Error.throwWithStackTrace(errorEnvio, trazaEnvio!);
     }
   }
 
