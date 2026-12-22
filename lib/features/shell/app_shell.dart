@@ -10,6 +10,7 @@ import '../../core/theme/appearance.dart';
 import '../../core/widgets/salida_app.dart';
 import '../agro_ai/agro_ai_screen.dart';
 import '../catalog/catalog_screen.dart';
+import '../users/team_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../profile/profile_screen.dart';
 import '../sync/sync_screen.dart';
@@ -24,6 +25,7 @@ class AppShell extends StatefulWidget {
       required this.loadInventoryAlerts,
       required this.onSignOut,
       this.onSeguridad,
+      this.equipoRemoto = false,
       super.key});
 
   final DatosLocales? datos;
@@ -34,6 +36,7 @@ class AppShell extends StatefulWidget {
   final InventoryAlertsLoader loadInventoryAlerts;
   final VoidCallback onSignOut;
   final VoidCallback? onSeguridad;
+  final bool equipoRemoto;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -195,7 +198,7 @@ class _AppShellState extends State<AppShell> {
           onNavigate: _selectPage,
           isOffline: _isOffline,
           pendingCount: _pendingCount),
-      for (var index = 1; index <= 7; index++)
+      for (var index = 1; index <= 6; index++)
         CatalogScreen(
           key: _catalogos[index],
           onVolverInicio: () => _selectPage(0),
@@ -205,6 +208,12 @@ class _AppShellState extends State<AppShell> {
           onItemAdded: _registroGuardado,
           syncRevision: _syncRevision,
         ),
+      TeamScreen(
+        organizacion: widget.datos?.idOrganizacion,
+        remoto: widget.equipoRemoto,
+        conectado: !_isOffline,
+        onSalir: widget.onSignOut,
+      ),
       AgroAiScreen(
         datos: widget.datos,
         key: const ValueKey('agro-ai'),

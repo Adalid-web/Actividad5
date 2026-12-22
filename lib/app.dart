@@ -422,8 +422,24 @@ class _AgroSmartAppState extends State<AgroSmartApp> {
       final nombre =
           usuario.userMetadata?['display_name']?.toString().trim() ?? '';
       final nombreFinal = nombre.isEmpty ? 'Usuario AgroSmart' : nombre;
+      final roles = (organizacion['roles'] as List).cast<String>();
+      final privilegio =
+          roles.contains('propietario') || roles.contains('administrador');
+      final productor = roles.contains('productor');
+      final alcance = productor
+          ? (offline
+              ? organizacion['alcance'] as int?
+              : await backend.alcanceProductor(org))
+          : null;
+      if (productor && alcance == null) {
+        throw StateError('Verifica tu acceso en línea antes de entrar.');
+      }
+      if (productor) organizacion['alcance'] = alcance;
+      final categoria = privilegio
+          ? ''
+          : (roles.contains('tecnico') ? '_tecnico' : '_productor_$alcance');
       base = await AgroDatabase.openLocal(
-          archivo: 'supabase_${org}_${usuario.id}.sqlite');
+          archivo: 'supabase_${org}_${usuario.id}$categoria.sqlite');
       await base.customStatement(
           "INSERT INTO organizaciones(id,nombre,fecha_actualizacion,estado_sincronizacion) VALUES(?,?,?,'sincronizado') ON CONFLICT(id) DO UPDATE SET nombre=excluded.nombre",
           [org, organizacion['nombre'], utcNowIso()]);
@@ -447,8 +463,7 @@ class _AgroSmartAppState extends State<AgroSmartApp> {
         if (offline) throw StateError('Datos locales no disponibles');
         await sync.sincronizar();
       }
-      final roles = (organizacion['roles'] as List).cast<String>();
-      final origen = widget.datos;
+      final origen = privilegio ? widget.datos : null;
       final traslado =
           origen == null ? null : TrasladoLocal(origen, base, org, usuario.id);
       if (!offline && traslado != null && mounted) {
@@ -485,6 +500,24 @@ class _AgroSmartAppState extends State<AgroSmartApp> {
           organizacionRemota: org,
           usuarioRemoto: usuario.id,
           rolesRemotos: roles, sincronizarRemoto: ({onProgress}) async {
+        final membresias = await backend.organizaciones();
+        final coincidencias = membresias.where((m) => m['id'] == org);
+        final vigentes = coincidencias.isEmpty
+            ? <String>[]
+            : (coincidencias.single['roles'] as List).cast<String>();
+        if (vigentes.length != roles.length ||
+            !vigentes.toSet().containsAll(roles) ||
+            vigentes.isEmpty ||
+            (productor && await backend.alcanceProductor(org) != alcance)) {
+          await backend.invalidarAccesoOffline();
+          if (mounted && _sesionSupabase) {
+            _messenger.currentState?.showSnackBar(const SnackBar(
+                content:
+                    Text('Tus permisos cambiaron. Inicia sesión nuevamente.')));
+            _signOut();
+          }
+          throw StateError('Permisos modificados');
+        }
         await sync.sincronizar(onProgress: onProgress);
         await traslado?.confirmar();
       });
@@ -560,6 +593,7 @@ class _AgroSmartAppState extends State<AgroSmartApp> {
                 loadInventoryAlerts: _loadDemoInventoryAlerts,
                 onSignOut: _signOut,
                 onSeguridad: _sesionSupabase ? _seguridad : null,
+                equipoRemoto: _sesionSupabase,
               )
             : LoginScreen(
                 key: const ValueKey('login-screen'),

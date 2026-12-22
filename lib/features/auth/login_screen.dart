@@ -51,6 +51,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final correo = TextEditingController();
     final clave = TextEditingController();
     final confirmar = TextEditingController();
+    final invitacion = TextEditingController();
     final formulario = GlobalKey<FormState>();
     final aceptar = await mostrarDialogoCompleto<bool>(
       context: context,
@@ -88,6 +89,14 @@ class _LoginScreenState extends State<LoginScreen> {
                           ? 'Ingresa un correo válido'
                           : null),
               if (registrar) ...[
+                TextFormField(
+                  controller: invitacion,
+                  decoration: const InputDecoration(
+                      labelText: 'Código de invitación (opcional)',
+                      helperText:
+                          'Déjalo vacío para crear tu propia organización'),
+                  autocorrect: false,
+                ),
                 TextFormField(
                     controller: clave,
                     obscureText: true,
@@ -133,7 +142,8 @@ class _LoginScreenState extends State<LoginScreen> {
         try {
           if (registrar) {
             await backend.registrar(nombre.text.trim(), usuario.text.trim(),
-                correo.text.trim(), clave.text);
+                correo.text.trim(), clave.text,
+                invitacion: invitacion.text);
           } else {
             try {
               await backend.recuperar(correo.text.trim());
@@ -158,6 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
       correo.dispose();
       clave.dispose();
       confirmar.dispose();
+      invitacion.dispose();
     }
   }
 
@@ -378,7 +389,8 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           const SizedBox(height: 28),
           Center(
-            child: Text('AgroSmart AI · Tarija, Bolivia · v${const String.fromEnvironment('AGRO_APP_VERSION', defaultValue: '0.1.1')}',
+            child: Text(
+                'AgroSmart AI · Tarija, Bolivia · v${const String.fromEnvironment('AGRO_APP_VERSION', defaultValue: '0.1.2')}',
                 style: Theme.of(context).textTheme.bodySmall),
           ),
         ],

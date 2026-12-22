@@ -45,7 +45,20 @@ class DatosLocales {
       .where((e) => e.state == estado)
       .length;
 
+  // La UI y la cola local respetan el último rol confirmado. El servidor
+  // vuelve a autorizar cada operación antes de aceptar la sincronización.
+  bool puedeGestionarCatalogo(int indice, {String accion = 'crear'}) {
+    if (rolesRemotos == null) return true;
+    if (rolesRemotos!.any((r) => r == 'propietario' || r == 'administrador')) {
+      return indice >= 1 && indice <= 6;
+    }
+    if (indice != 5) return false;
+    if (rolesRemotos!.contains('tecnico')) return true;
+    return rolesRemotos!.contains('productor') && accion == 'crear';
+  }
+
   Future<void> revertir(CatalogItem item) async {
+    if (!puedeGestionarCatalogo(6)) throw StateError('Acceso denegado');
     await InventoryDao(db).revertirMovimiento(
         organizationId: idOrganizacion,
         movimientoId: reversibles[item]!,
@@ -195,6 +208,9 @@ class DatosLocales {
   Future<void> eliminarProductor(CatalogItem item) => eliminarRegistro(1, item);
 
   Future<void> eliminarRegistro(int indice, CatalogItem item) async {
+    if (!puedeGestionarCatalogo(indice, accion: 'eliminar')) {
+      throw StateError('Acceso denegado');
+    }
     await FarmDao(db).eliminarRegistro(
       entidad: tablas[indice],
       organizationId: idOrganizacion,
@@ -207,6 +223,9 @@ class DatosLocales {
 
   Future<void> editarProductor(CatalogItem anterior, String nombre,
       String comunidad, String telefono) async {
+    if (!puedeGestionarCatalogo(1, accion: 'editar')) {
+      throw StateError('Acceso denegado');
+    }
     await FarmDao(db).guardarProductor(
       organizationId: idOrganizacion,
       nombreCompleto: nombre,
@@ -222,6 +241,10 @@ class DatosLocales {
   Future<void> agregar(
       int i, String titulo, String sub, String detalle, String? referencia,
       {CatalogItem? anterior}) async {
+    if (!puedeGestionarCatalogo(i,
+        accion: anterior == null ? 'crear' : 'editar')) {
+      throw StateError('Acceso denegado');
+    }
     final dao = FarmDao(db);
     final ahora = utcNowIso();
     double numero(String valor) {

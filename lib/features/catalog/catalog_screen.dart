@@ -170,6 +170,11 @@ class CatalogScreenState extends State<CatalogScreen> {
   }
 
   Future<void> _addItem([CatalogItem? anterior]) async {
+    if (widget.datos?.puedeGestionarCatalogo(widget.indice,
+            accion: anterior == null ? 'crear' : 'editar') ==
+        false) {
+      return;
+    }
     final datos = widget.datos;
     final i = widget.indice;
     final tabla = {2: 1, 3: 2, 4: 0, 5: 2, 6: 4}[i];
@@ -330,11 +335,14 @@ class CatalogScreenState extends State<CatalogScreen> {
               SectionHeading(
                 title: widget.module.title,
                 subtitle: widget.module.description,
-                action: ElevatedButton.icon(
-                  onPressed: () => _addItem(),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: Text(widget.module.addLabel),
-                ),
+                action:
+                    widget.datos?.puedeGestionarCatalogo(widget.indice) == false
+                        ? null
+                        : ElevatedButton.icon(
+                            onPressed: () => _addItem(),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: Text(widget.module.addLabel),
+                          ),
               ),
               if (widget.indice == 1) ...[
                 const SizedBox(height: 12),
@@ -350,7 +358,9 @@ class CatalogScreenState extends State<CatalogScreen> {
                       const Text('Consultar fichas del laboratorio anteriores'),
                 ),
               ],
-              if (widget.indice == 5 && widget.datos != null) ...[
+              if (widget.indice == 5 &&
+                  widget.datos != null &&
+                  widget.datos!.puedeGestionarCatalogo(5)) ...[
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                     onPressed: _abrirInspector,
@@ -439,21 +449,28 @@ class CatalogScreenState extends State<CatalogScreen> {
                           item: item,
                           editar: widget.indice >= 1 &&
                                   widget.indice <= 5 &&
-                                  widget.datos != null &&
+                                  widget.datos?.puedeGestionarCatalogo(
+                                          widget.indice,
+                                          accion: 'editar') ==
+                                      true &&
                                   item.id != null
                               ? () => _addItem(item)
                               : null,
                           eliminar: widget.indice >= 1 &&
                                   widget.indice <= 5 &&
-                                  widget.datos != null &&
+                                  widget.datos?.puedeGestionarCatalogo(
+                                          widget.indice,
+                                          accion: 'eliminar') ==
+                                      true &&
                                   item.id != null
                               ? () => _eliminarRegistro(item)
                               : null,
-                          revertir:
-                              widget.datos?.reversibles.containsKey(item) ==
+                          revertir: widget.datos?.puedeGestionarCatalogo(6) ==
+                                      true &&
+                                  widget.datos?.reversibles.containsKey(item) ==
                                       true
-                                  ? () => _revertir(item)
-                                  : null),
+                              ? () => _revertir(item)
+                              : null),
                     )),
             ],
           ),
@@ -531,14 +548,18 @@ class _CatalogCard extends StatelessWidget {
               ],
             ),
           ),
-          if (editar != null)
+          if (editar != null || eliminar != null)
             PopupMenuButton<String>(
               tooltip: 'Opciones del registro',
               onSelected: (accion) =>
                   accion == 'editar' ? editar!() : eliminar?.call(),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'editar', child: Text('Editar registro')),
-                PopupMenuItem(value: 'eliminar', child: Text('Dar de baja')),
+              itemBuilder: (_) => [
+                if (editar != null)
+                  const PopupMenuItem(
+                      value: 'editar', child: Text('Editar registro')),
+                if (eliminar != null)
+                  const PopupMenuItem(
+                      value: 'eliminar', child: Text('Dar de baja')),
               ],
             )
           else if (revertir != null)

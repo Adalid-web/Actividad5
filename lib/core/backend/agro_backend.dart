@@ -186,12 +186,18 @@ class AgroBackend {
   }
 
   Future<void> registrar(
-          String nombre, String usuario, String correo, String clave) =>
+          String nombre, String usuario, String correo, String clave,
+          {String? invitacion}) =>
       _cliente.auth.signUp(
         email: correo.trim(),
         password: clave,
         emailRedirectTo: redirect,
-        data: {'username': usuario.trim(), 'display_name': nombre.trim()},
+        data: {
+          'username': usuario.trim(),
+          'display_name': nombre.trim(),
+          if (invitacion != null && invitacion.trim().isNotEmpty)
+            'invitation_code': invitacion.trim(),
+        },
       ).then((_) {});
 
   Future<void> recuperar(String correo) =>
@@ -238,6 +244,67 @@ class AgroBackend {
     await _cliente.rpc('agro_organizacion_personal');
     final resultado = await _cliente.rpc('agro_organizaciones');
     return List<Map<String, dynamic>>.from(resultado as List);
+  }
+
+  Future<int> alcanceProductor(String org) async {
+    final data = await _cliente.rpc('agro_alcance', params: {'p_org': org});
+    return data as int;
+  }
+
+  Future<List<Map<String, dynamic>>> equipo(String org) async {
+    final resultado = await _cliente.rpc('agro_equipo', params: {'p_org': org});
+    return List<Map<String, dynamic>>.from(resultado as List);
+  }
+
+  Future<Map<String, dynamic>> invitar(
+      String org, String rol, String correo) async {
+    final resultado = await _cliente.rpc('agro_invitar', params: {
+      'p_org': org,
+      'p_rol': rol,
+      'p_correo': correo.trim().isEmpty ? null : correo.trim(),
+    });
+    return Map<String, dynamic>.from(
+        resultado is List ? resultado.single as Map : resultado as Map);
+  }
+
+  Future<void> aceptarInvitacion(String codigo) async {
+    await _cliente
+        .rpc('agro_aceptar_invitacion', params: {'p_codigo': codigo.trim()});
+  }
+
+  Future<void> cambiarRol(String org, String miembro, String rol) async {
+    await _cliente.rpc('agro_cambiar_rol', params: {
+      'p_org': org,
+      'p_miembro': miembro,
+      'p_rol': rol,
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> fichasEquipo(String org) async {
+    final filas = await _cliente
+        .from('productores')
+        .select('id,nombre_completo')
+        .eq('organizacion_id', org)
+        .eq('eliminado', false);
+    return List<Map<String, dynamic>>.from(filas);
+  }
+
+  Future<void> vincularProductor(
+      String org, String productor, String usuario) async {
+    await _cliente.rpc('agro_vincular_productor', params: {
+      'p_org': org,
+      'p_productor': productor,
+      'p_usuario': usuario,
+    });
+  }
+
+  Future<void> transferirPropiedad(
+      String org, String miembro, String clave) async {
+    await _cliente.functions.invoke('team-transfer', body: {
+      'p_org': org,
+      'p_miembro': miembro,
+      'password': clave,
+    });
   }
 
   Future<Object?> sincronizar(String organizacion, String metodo, String ruta,
