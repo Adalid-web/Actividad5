@@ -1,0 +1,15 @@
+# ADR. Supabase como backend principal (candidato)
+
+Estado: preparado, no desplegado. Supabase Auth administra cuentas y tokens, PostgreSQL conserva nombres en español salvo los contratos profiles, login_attempts y app_releases, y Storage usa un bucket privado para los APK. El servidor ASP.NET conserva su contrato como alternativa. Se prepararon RPC Supabase agro_sync_inicial, agro_sync_push y agro_sync_pull compatibles con los DTO, con control de versión, recepción idempotente, cursor, auditoría y saldo de inventario. La validación se ejecutó en PostgreSQL temporal con stubs de esquemas Auth y Storage. Aún falta validar con Supabase real. Las escrituras directas de catálogo se revocan para impedir que un cliente eluda la cola de operaciones, auditoría y control de versiones. RLS autoriza lecturas agrícolas por permiso y organización. La identidad del servidor procede de auth.uid() y las tablas de miembros, no de metadatos editables.
+
+La clave pública y URL del cliente son recuperables del APK. La protección depende de RLS y privilegios mínimos, funciones de servidor y controles de tasa. Las contraseñas remotas siguen el mecanismo bcrypt de Supabase, mientras el verificador Argon2id es responsabilidad de la identidad local. La protección CSRF corresponde a una futura consola que utilice cookies; los tokens Bearer del cliente móvil no se envían automáticamente desde sitios externos.
+
+Antes de aplicar: inventariar esquema remoto y conflictos, usar rama de QA, probar usuarios de dos organizaciones, confirmar permisos de operaciones, verificar advisors, configurar secretos de Edge y revisar límites de tasa. Las funciones auth-login y app-update-check requieren configuración de gateway para solicitudes previas a autenticación. El cliente debe usar una clave pública. Configurar AGRO_RATE_LIMIT_SECRET con valor aleatorio solo en Edge. No activar DDL, APK, ni publicar hasta obtener aprobación.
+
+Referencias:
+- https://supabase.com/docs/guides/database/postgres/row-level-security
+- https://supabase.com/docs/guides/functions/auth
+- https://supabase.com/docs/reference/javascript/auth-signinwithpassword
+- https://supabase.com/docs/reference/javascript/storage-from-createsignedurl
+
+Límites pendientes de endurecimiento: la función auth-login aplica bloqueo a través de la función Edge, pero el endpoint nativo de password grant sigue disponible y requiere los controles propios de Auth. Los límites de la función de actualización usan el identificador de red proporcionado por el gateway; validar que el gateway sanea la cabecera en despliegue. Las sesiones MFA deben conservar AAL1 hasta verificar el desafío AAL2 y los permisos sensibles exigirán dicho nivel en la política correspondiente. La implementación RPC candidata debe revisarse en una rama Supabase antes de habilitar escrituras. El hook password-verification-attempt es propio de los planes Teams/Enterprise; evaluar controles nativos del plan contratado antes de producción. https://supabase.com/docs/guides/auth/auth-hooks

@@ -1,37 +1,209 @@
-# Flutter and Dart generated files
-**/.dart_tool/
-**/build/
-**/.flutter-plugins-dependencies
-**/coverage/
-**/.pub-cache/
-**/.pub/
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+.idea/
+.vscode/
+*.iml
+.DS_Store
+coverage/
+# Widget Preview related
+.widget_preview/
+backend/**/bin/
+backend/**/obj/
+ 
 
-# Machine-specific IDE and SDK settings
-**/local.properties
-**/*.iml
-**/.idea/
-**/.vscode/
 
-# Credentials, private data, and generated artifacts
+# Flutter y Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+.widget_preview/
+coverage/
+
+# Android
+.gradle/
+.cxx/
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+
+# Backend
+node_modules/
+__pycache__/
+.venv/
+venv/
+
+# Seguridad
 .env
 .env.*
-**/*.jks
-**/*.keystore
-**/*.pem
-**/*.key
-**/*.p12
-**/*.pfx
-**/*.db
-**/*.sqlite
-**/*.sqlite3
-**/*.log
-**/*.bak
-**/*.apk
-**/*.aab
-**/*.zip
+!.env.example
+*.pem
+*.key
 
-# Native build caches
-**/.gradle/
-**/android/app/debug/
-**/android/app/profile/
-**/android/app/release/
+# Compilaciones
+*.apk
+*.aab
+*.ipa
+
+# Temporales
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# ===== FLUTTER Y DART =====
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.widget_preview/
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+
+# ===== ANDROID =====
+.gradle/
+.cxx/
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+
+# ===== BACKEND ASP.NET CORE =====
+backend/**/bin/
+backend/**/obj/
+.vs/
+*.user
+*.suo
+*.pdb
+TestResults/
+
+# ===== EDITORES =====
+.idea/
+*.iml
+
+# ===== DEPENDENCIAS =====
+node_modules/
+__pycache__/
+.venv/
+venv/
+
+# ===== SEGURIDAD =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+appsettings.Local.json
+appsettings.Production.json
+secrets.json
+
+# ===== BASES DE DATOS LOCALES =====
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+
+# ===== COMPILACIONES =====
+*.apk
+*.aab
+*.ipa
+
+# ===== ARCHIVOS TEMPORALES =====
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+
+
+# ===== FLUTTER Y DART =====
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.widget_preview/
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+
+# ===== ANDROID =====
+.gradle/
+.cxx/
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+
+# ===== ASP.NET CORE / .NET 10 =====
+backend/**/bin/
+backend/**/obj/
+.vs/
+*.user
+*.suo
+*.pdb
+TestResults/
+
+# ===== EDITORES =====
+.idea/
+*.iml
+
+# ===== DEPENDENCIAS =====
+node_modules/
+__pycache__/
+.venv/
+venv/
+
+# ===== SEGURIDAD =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+appsettings.Local.json
+appsettings.Production.json
+secrets.json
+
+# ===== BASES DE DATOS TEMPORALES =====
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+
+# ===== COMPILACIONES =====
+*.apk
+*.aab
+*.ipa
+
+# ===== TEMPORALES =====
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+
+/test_out.txt
+
+env/prod.json
+android/key.properties
+*.jks
+*.keystore
+
+.kotlin/
+/update/
