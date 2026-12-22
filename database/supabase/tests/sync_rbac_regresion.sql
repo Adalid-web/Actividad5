@@ -4,7 +4,7 @@ DO $$
 DECLARE propietario uuid:=gen_random_uuid(); productor uuid:=gen_random_uuid(); externo uuid:=gen_random_uuid();
  org uuid; org_externo uuid; codigo text; propio uuid:=gen_random_uuid(); ajeno uuid:=gen_random_uuid();
  parcela_propia uuid:=gen_random_uuid(); parcela_ajena uuid:=gen_random_uuid(); actividad uuid:=gen_random_uuid();
- cliente uuid:=gen_random_uuid(); operacion jsonb; snapshot jsonb; prueba text:=substr(replace(gen_random_uuid()::text,'-',''),1,12);
+ cliente uuid:=gen_random_uuid(); operacion jsonb; snapshot jsonb; alcance bigint; prueba text:=substr(replace(gen_random_uuid()::text,'-',''),1,12);
 BEGIN
  INSERT INTO auth.users(id,email,email_confirmed_at,raw_user_meta_data) VALUES(propietario,'qa_owner_'||prueba||'@example.invalid',now(),jsonb_build_object('username','qa_owner_'||prueba));
  PERFORM set_config('request.jwt.claim.sub',propietario::text,true);
@@ -20,6 +20,7 @@ BEGIN
  INSERT INTO public.parcelas(organizacion_id,id,productor_id,nombre,superficie_ha) VALUES(org,parcela_propia,propio,'Propia',1),(org,parcela_ajena,ajeno,'Ajena',1);
  PERFORM set_config('request.jwt.claim.sub',productor::text,true);
  snapshot:=public.agro_sync_inicial(org);
+ alcance:=public.agro_alcance(org);
  IF jsonb_array_length(snapshot->'recursos'->'productores')<>1 OR snapshot->'recursos'->'productores'->0->>'id'<>propio::text OR jsonb_array_length(snapshot->'recursos'->'parcelas')<>1 THEN RAISE EXCEPTION 'Snapshot expuso datos ajenos'; END IF;
  BEGIN
   PERFORM public.agro_sync_inicial(org_externo);
@@ -43,6 +44,11 @@ BEGIN
  EXECUTE 'SET LOCAL ROLE authenticated';
  IF (SELECT count(*) FROM public.productores WHERE organizacion_id=org)<>1 OR EXISTS(SELECT 1 FROM public.parcelas WHERE organizacion_id=org AND id=parcela_ajena) THEN RAISE EXCEPTION 'Falló política RLS directa'; END IF;
  EXECUTE 'RESET ROLE';
+ PERFORM set_config('request.jwt.claim.sub',propietario::text,true);
+ PERFORM public.agro_vincular_productor(org,propio,NULL);
+ PERFORM set_config('request.jwt.claim.sub',productor::text,true);
+ IF public.agro_alcance(org)<=alcance OR jsonb_array_length(public.agro_sync_inicial(org)->'recursos'->'productores')<>0 THEN RAISE EXCEPTION 'Cambio de alcance no invalida datos'; END IF;
  RAISE NOTICE 'RBAC sync: propietario, productor, aislamiento, creación y RLS verificados';
 END $$;
+SET CONSTRAINTS ALL IMMEDIATE;
 ROLLBACK;
