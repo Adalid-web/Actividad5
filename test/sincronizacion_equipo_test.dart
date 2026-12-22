@@ -5,6 +5,8 @@ import 'package:agrosmart_ai_frontend/core/data/datos_locales.dart';
 import 'package:agrosmart_ai_frontend/core/database/agro_persistence.dart';
 import 'package:agrosmart_ai_frontend/core/database/sincronizacion_remota.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:agrosmart_ai_frontend/features/catalog/catalog_screen.dart';
 import 'package:sqlite3/open.dart';
 
 void main() {
@@ -104,5 +106,38 @@ void main() {
     expect(admin.archivados[1]!.single.id, remoto);
     expect(productor.archivados[1], isNull);
     expect(propietario.opciones[1]!.containsKey(remoto), isFalse);
+  });
+  testWidgets('propietario selecciona el historial de bajas sin editarlo',
+      (tester) async {
+    final datos = await tester.runAsync(() async {
+      final db = await createInMemoryTestDatabase(seed: true);
+      final local = DatosLocales(db, rolesRemotos: ['propietario']);
+      await local.cargar();
+      await local.agregar(
+          1, 'Productor archivado del equipo', 'Tarija', '', null);
+      final registro = local.modulos[1]!.items
+          .singleWhere((r) => r.title == 'Productor archivado del equipo');
+      await local.eliminarRegistro(1, registro);
+      return local;
+    });
+    addTearDown(datos!.db.close);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: CatalogScreen(
+                datos: datos,
+                indice: 1,
+                module: datos.modulos[1]!,
+                onItemAdded: () {},
+                syncRevision: 0))));
+    expect(find.text('Productor archivado del equipo'), findsNothing);
+    await tester.tap(find.text('Dados de baja (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Productor archivado del equipo'), findsOneWidget);
+    expect(find.text('Dado de baja'), findsOneWidget);
+    expect(find.byTooltip('Opciones del registro'), findsNothing);
   });
 }
